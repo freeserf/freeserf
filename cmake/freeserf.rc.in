@@ -1,0 +1,2 @@
+// The icon of the program (Windows).
+IDI_ICON1 ICON "@PROJECT_SOURCE_DIR@/cmake/icon.ico"

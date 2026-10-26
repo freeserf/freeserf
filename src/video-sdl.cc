@@ -372,6 +372,15 @@ VideoSDL::swap_buffers() {
 }
 
 void
+VideoSDL::set_icon(void *data, unsigned int width, unsigned int height) {
+  SDL_Surface *surface = create_surface_from_data(data, width, height);
+  if (!SDL_SetWindowIcon(window, surface)) {
+    Log::Warn["video"] << "Could not set the window icon: " << SDL_GetError();
+  }
+  SDL_DestroySurface(surface);
+}
+
+void
 VideoSDL::set_cursor(void *data, unsigned int width, unsigned int height) {
   if (cursor != nullptr) {
     SDL_SetCursor(SDL_GetDefaultCursor());
