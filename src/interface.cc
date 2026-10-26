@@ -38,6 +38,7 @@
 #include "src/freeserf.h"
 #include "src/popup.h"
 #include "src/game-init.h"
+#include "src/intro.h"
 #include "src/advanced-box.h"
 #include "src/settings.h"
 #include "src/data-source-mixed.h"
@@ -98,6 +99,7 @@ Interface::Interface()
   panel = nullptr;
   popup = nullptr;
   init_box = nullptr;
+  intro = nullptr;
   advanced_box = nullptr;
   notification_box = nullptr;
 
@@ -113,6 +115,7 @@ Interface::~Interface() {
   delete panel;
   delete popup;
   delete init_box;
+  delete intro;
   delete advanced_box;
   delete notification_box;
 }
@@ -285,6 +288,48 @@ Interface::close_advanced() {
   close_popup();
   layout();
   store_settings();
+}
+
+bool
+Interface::open_intro() {
+  Intro *new_intro = new Intro();
+  if (!new_intro->load()) {
+    delete new_intro;
+    return false;
+  }
+  intro = new_intro;
+  add_float(intro, 0, 0);
+  intro->set_displayed(true);
+  intro->set_enabled(true);
+  if (panel != nullptr) {
+    panel->set_displayed(false);
+  }
+  viewport->set_enabled(false);
+  layout();
+  intro->start();
+  return true;
+}
+
+void
+Interface::close_intro() {
+  if (intro == nullptr) {
+    return;
+  }
+  /* The game music again, before the music of the intro is freed. */
+  Audio::PPlayer player = Audio::get_instance().get_music_player();
+  if (player) {
+    player->play_track(Audio::TypeMidiTrack0);
+  }
+  intro->set_displayed(false);
+  del_float(intro);
+  delete intro;
+  intro = nullptr;
+  if (panel != nullptr) {
+    panel->set_displayed(true);
+    panel->set_enabled(true);
+  }
+  viewport->set_enabled(true);
+  layout();
 }
 
 void
@@ -952,6 +997,11 @@ Interface::layout() {
     popup->set_size(popup_width, popup_height);
   }
 
+  if (intro != nullptr) {
+    intro->move_to(0, 0);
+    intro->set_size(width, height);
+  }
+
   if (init_box != nullptr) {
     int init_box_width = 360;
     int init_box_height = 256;
@@ -1163,6 +1213,15 @@ Interface::draw_fps(Frame *frame) {
 /* Called periodically when the game progresses. */
 void
 Interface::update() {
+  /* The game waits for the intro. */
+  if (intro != nullptr) {
+    intro->update();
+    if (intro->is_done()) {
+      close_intro();
+    }
+    return;
+  }
+
   Audio::get_instance().update_sfx();
 
   if (!game) {

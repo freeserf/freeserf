@@ -188,3 +188,23 @@ bool
 DataSourceMixed::check_file(const std::string &path) {
   return graphics() ? graphics()->check_file(path) : false;
 }
+
+Data::PIntro
+DataSourceMixed::get_intro() {
+  Kind preferred = selected[CategoryGraphics];
+  if (preferred < KindCount && sources[preferred]) {
+    auto intro = sources[preferred]->get_intro();
+    if (intro) return intro;
+  }
+  for (int kind = 0; kind < KindCount; kind++) {
+    if (kind == preferred || !sources[kind]) continue;
+    auto intro = sources[kind]->get_intro();
+    if (intro) return intro;
+  }
+  for (const auto& source : intro_sources) {
+    if (!source) continue;
+    auto intro = source->get_intro();
+    if (intro) return intro;
+  }
+  return nullptr;
+}

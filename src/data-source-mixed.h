@@ -23,6 +23,7 @@
 #define SRC_DATA_SOURCE_MIXED_H_
 
 #include <string>
+#include <vector>
 
 #include "src/data.h"
 
@@ -49,6 +50,7 @@ class DataSourceMixed : public Data::Source {
  protected:
   Data::PSource sources[KindCount];
   Kind selected[CategoryCount];
+  std::vector<Data::PSource> intro_sources;
 
  public:
   DataSourceMixed();
@@ -57,6 +59,10 @@ class DataSourceMixed : public Data::Source {
   /* Add a loaded source; the first one added becomes the default of every
      category (the order of preference is custom, DOS, Amiga). */
   void add_source(Kind kind, Data::PSource source);
+  // Intro-only providers do not supply gameplay graphics, sound or music.
+  void add_intro_source(Data::PSource source) {
+    intro_sources.push_back(source);
+  }
   bool has_source(Kind kind) const { return sources[kind] != nullptr; }
   Data::PSource get_source(Kind kind) const { return sources[kind]; }
   bool is_empty() const;
@@ -88,6 +94,7 @@ class DataSourceMixed : public Data::Source {
   virtual PBuffer get_sound(size_t index);
   virtual Data::MusicFormat get_music_format();
   virtual PBuffer get_music(size_t index);
+  virtual Data::PIntro get_intro();
   virtual bool check_file(const std::string &path);
 
  protected:

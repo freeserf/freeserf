@@ -169,6 +169,10 @@ class Frame {
   void draw_frame(int dx, int dy, int sx, int sy, Frame *src, int w, int h);
   /* Draw an image of the game's resources folder (not original data). */
   void draw_resource_image(int x, int y, const std::string &name);
+  /* Pixels made by the program (in the order of Data::Sprite::Color),
+     uploaded each time. */
+  void draw_pixels(int x, int y, unsigned int width, unsigned int height,
+                   void *pixels);
   void draw_frame_scaled(int dx, int dy, int dw, int dh, Frame *src,
                          int w, int h);
 

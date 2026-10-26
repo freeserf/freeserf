@@ -107,15 +107,6 @@ Data::load(const std::list<std::string> &paths) {
     DataSourceMixed::Kind kind;
     SourceFactory create;
   };
-  const Factory factories[] = {
-    { DataSourceMixed::KindCustom, [](const std::string &path) {
-        return Data::PSource(std::make_shared<DataSourceCustom>(path)); } },
-    { DataSourceMixed::KindDOS, [](const std::string &path) {
-        return Data::PSource(std::make_shared<DataSourceDOS>(path)); } },
-    { DataSourceMixed::KindAmiga, [](const std::string &path) {
-        return Data::PSource(std::make_shared<DataSourceAmiga>(path)); } },
-  };
-
   std::list<std::string> search_paths;
   for (const std::string &path : paths.empty() ? get_standard_search_paths()
                                                : paths) {
@@ -124,6 +115,16 @@ Data::load(const std::list<std::string> &paths) {
       search_paths.push_back(path + "/" + sub);
     }
   }
+
+  const Factory factories[] = {
+    { DataSourceMixed::KindCustom, [](const std::string &path) {
+        return Data::PSource(std::make_shared<DataSourceCustom>(path)); } },
+    { DataSourceMixed::KindDOS, [](const std::string &path) {
+        return Data::PSource(std::make_shared<DataSourceDOS>(path)); } },
+    { DataSourceMixed::KindAmiga, [&search_paths](const std::string &path) {
+        return Data::PSource(
+          std::make_shared<DataSourceAmiga>(path, search_paths)); } },
+  };
 
   mixed = std::make_shared<DataSourceMixed>();
   for (const Factory &factory : factories) {
@@ -144,6 +145,11 @@ Data::load(const std::list<std::string> &paths) {
     mixed = nullptr;
     data_source = nullptr;
     return false;
+  }
+  // The Amiga intro disks can be installed without Amiga gameplay data.
+  if (!mixed->has_source(DataSourceMixed::KindAmiga)) {
+    mixed->add_intro_source(
+      std::make_shared<DataSourceAmiga>("", search_paths));
   }
   data_source = mixed;
   return true;

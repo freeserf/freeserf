@@ -21,6 +21,7 @@
 
 #include "src/data-source-amiga.h"
 
+#include <list>
 #include <vector>
 #include <sstream>
 #include <string>
@@ -28,6 +29,7 @@
 #include <cstddef>
 #include <algorithm>
 
+#include "src/intro-amiga.h"
 #include "src/data.h"
 #include "src/freeserf_endian.h"
 #include "src/sfx2wav.h"
@@ -246,8 +248,10 @@ uint8_t palette_extro[] = {
   0xDD, 0xFF, 0xFF,   // 31
 };
 
-DataSourceAmiga::DataSourceAmiga(const std::string &_path)
-  : DataSourceLegacy(_path) {
+DataSourceAmiga::DataSourceAmiga(
+    const std::string &_path, const std::list<std::string>& _intro_paths)
+  : DataSourceLegacy(_path), intro_paths(_intro_paths) {
+  if (intro_paths.empty()) intro_paths.push_back(_path);
 }
 
 DataSourceAmiga::~DataSourceAmiga() {
@@ -1620,4 +1624,10 @@ DataSourceAmiga::get_font_shadow(PBuffer data) {
   sprite->set_offset(0, -1);
 
   return sprite;
+}
+
+Data::PIntro
+DataSourceAmiga::get_intro() {
+  auto intro = std::make_shared<IntroAmiga>();
+  return intro->load(intro_paths) ? intro : nullptr;
 }

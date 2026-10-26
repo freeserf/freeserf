@@ -23,9 +23,31 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "src/data-source-mixed.h"
 #include "src/buffer.h"
+
+class FakeIntro : public IntroPlayer {
+ protected:
+  int identity;
+  bool done = true;
+  std::vector<uint32_t> pixels;
+  std::vector<Sound> sounds;
+
+ public:
+  explicit FakeIntro(int identity) : identity(identity), pixels(identity, 0) {}
+  virtual void start(unsigned int) { done = false; }
+  virtual void update(unsigned int) {}
+  virtual void skip() { done = true; }
+  virtual bool is_done() const { return done; }
+  virtual int get_width() const { return identity; }
+  virtual int get_height() const { return 1; }
+  virtual const std::vector<uint32_t>& get_pixels() const { return pixels; }
+  virtual PBuffer get_music() const { return nullptr; }
+  virtual const std::vector<Sound>& get_sounds() const { return sounds; }
+  virtual void clear_sounds() { sounds.clear(); }
+};
 
 /* A source that tells which one it is: its scale identifies it, sounds
    and music are buffers holding its name. */
@@ -35,11 +57,13 @@ class FakeSource : public Data::Source {
   unsigned int scale;
   bool sounds;
   Data::MusicFormat music;
+  bool intro;
 
  public:
   FakeSource(const std::string &_name, unsigned int _scale, bool _sounds,
-             Data::MusicFormat _music)
-    : name(_name), scale(_scale), sounds(_sounds), music(_music) {}
+             Data::MusicFormat _music, bool _intro = false)
+    : name(_name), scale(_scale), sounds(_sounds), music(_music),
+      intro(_intro) {}
 
   virtual std::string get_name() const { return name; }
   virtual std::string get_path() const { return "/" + name; }
@@ -69,6 +93,9 @@ class FakeSource : public Data::Source {
   }
   virtual Data::MusicFormat get_music_format() { return music; }
   virtual PBuffer get_music(size_t) { return text_buffer(); }
+  virtual Data::PIntro get_intro() {
+    return intro ? std::make_shared<FakeIntro>(scale) : nullptr;
+  }
   virtual bool check_file(const std::string &) { return true; }
 
  protected:
@@ -143,4 +170,64 @@ TEST(DataMixed, MissingSoundsAndMusicFromNextSource) {
   EXPECT_EQ("dos", buffer_text(mixed.get_sound(1)));
   EXPECT_EQ(Data::MusicFormatMidi, mixed.get_music_format());
   EXPECT_EQ("dos", buffer_text(mixed.get_music(0)));
+}
+
+TEST(DataMixed, IntroFollowsGraphicsRatherThanSoundOrMusic) {
+  DataSourceMixed mixed;
+  mixed.add_source(DataSourceMixed::KindDOS,
+    std::make_shared<FakeSource>("dos", 1, true, Data::MusicFormatMidi, true));
+  mixed.add_source(DataSourceMixed::KindAmiga,
+    std::make_shared<FakeSource>("amiga", 2, true, Data::MusicFormatMod, true));
+  ASSERT_TRUE(mixed.select(DataSourceMixed::CategoryGraphics,
+                            DataSourceMixed::KindAmiga));
+  auto intro = mixed.get_intro();
+  ASSERT_TRUE(intro);
+  EXPECT_EQ(2, intro->get_width());
+  ASSERT_TRUE(mixed.select(DataSourceMixed::CategoryGraphics,
+                            DataSourceMixed::KindDOS));
+  ASSERT_TRUE(mixed.select(DataSourceMixed::CategoryMusic,
+                            DataSourceMixed::KindAmiga));
+  intro = mixed.get_intro();
+  ASSERT_TRUE(intro);
+  EXPECT_EQ(1, intro->get_width());
+}
+
+TEST(DataMixed, IntroFallsBackAndReturnsIndependentSessions) {
+  DataSourceMixed mixed;
+  EXPECT_FALSE(mixed.get_intro());
+  mixed.add_source(DataSourceMixed::KindCustom,
+    std::make_shared<FakeSource>("custom", 3, false, Data::MusicFormatNone));
+  EXPECT_FALSE(mixed.get_intro());
+  mixed.add_source(DataSourceMixed::KindDOS,
+    std::make_shared<FakeSource>("dos", 1, true, Data::MusicFormatMidi, true));
+  mixed.add_source(DataSourceMixed::KindAmiga,
+    std::make_shared<FakeSource>("amiga", 2, true, Data::MusicFormatMod));
+  ASSERT_TRUE(mixed.select(DataSourceMixed::CategoryGraphics,
+                            DataSourceMixed::KindAmiga));
+  auto first = mixed.get_intro();
+  auto second = mixed.get_intro();
+  ASSERT_TRUE(first);
+  ASSERT_TRUE(second);
+  EXPECT_EQ(1, first->get_width());
+  EXPECT_NE(first, second);
+  first->start(0);
+  second->start(0);
+  first->skip();
+  EXPECT_TRUE(first->is_done());
+  EXPECT_FALSE(second->is_done());
+}
+
+TEST(DataMixed, IntroOnlySourceDoesNotReplaceGameplayResources) {
+  DataSourceMixed mixed;
+  mixed.add_source(DataSourceMixed::KindDOS,
+    std::make_shared<FakeSource>("dos", 1, true, Data::MusicFormatMidi));
+  mixed.add_intro_source(
+    std::make_shared<FakeSource>("amiga", 2, true, Data::MusicFormatMod, true));
+  auto intro = mixed.get_intro();
+  ASSERT_TRUE(intro);
+  EXPECT_EQ(2, intro->get_width());
+  EXPECT_FALSE(mixed.has_source(DataSourceMixed::KindAmiga));
+  EXPECT_EQ(1u, mixed.get_scale());
+  EXPECT_EQ("dos", buffer_text(mixed.get_sound(1)));
+  EXPECT_EQ(Data::MusicFormatMidi, mixed.get_music_format());
 }

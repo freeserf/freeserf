@@ -643,6 +643,14 @@ Frame::draw_resource_image(int x, int y, const std::string &name) {
 }
 
 void
+Frame::draw_pixels(int x, int y, unsigned int width, unsigned int height,
+                   void *pixels) {
+  Video::Image *image = video->create_image(pixels, width, height);
+  video->draw_image(image, x, y, 0, video_frame);
+  video->destroy_image(image);
+}
+
+void
 Frame::draw_frame_scaled(int dx, int dy, int dw, int dh, Frame *src,
                          int w, int h) {
   video->draw_frame_scaled(dx, dy, dw, dh, video_frame, src->video_frame,

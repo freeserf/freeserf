@@ -241,7 +241,11 @@ AudioSDL::PlayerSFX::create_track(int track_id) {
   Data &data = Data::get_instance();
   Data::PSource data_source = data.get_data_source();
 
-  PBuffer wav = data_source->get_sound(track_id);
+  return load_track(data_source->get_sound(track_id));
+}
+
+Audio::PTrack
+AudioSDL::PlayerSFX::load_track(PBuffer wav) {
   if (!wav) {
     return nullptr;
   }
@@ -322,15 +326,24 @@ AudioSDL::TrackSFX::play() {
 }
 
 void
-AudioSDL::TrackSFX::play_on_channel(int channel, float volume, float ratio) {
+AudioSDL::TrackSFX::play_on_channel(int channel, float volume, float ratio,
+                                    int loops) {
   MIX_Track *track = sfx_tracks[channel];
   MIX_StopTrack(track, 0);
   sfx_track_volume[channel] = volume;
   MIX_SetTrackGain(track, sfx_master_volume * volume);
   MIX_SetTrackFrequencyRatio(track, ratio);
-  if (!MIX_SetTrackAudio(track, chunk) || !MIX_PlayTrack(track, 0)) {
+  SDL_PropertiesID props = 0;
+  if (loops != 0) {
+    props = SDL_CreateProperties();
+    SDL_SetNumberProperty(props, MIX_PROP_PLAY_LOOPS_NUMBER, loops);
+  }
+  if (!MIX_SetTrackAudio(track, chunk) || !MIX_PlayTrack(track, props)) {
     Log::Error["audio:SDL_mixer"] << "Could not play SFX clip: "
                                   << SDL_GetError();
+  }
+  if (props != 0) {
+    SDL_DestroyProperties(props);
   }
 }
 
@@ -355,7 +368,11 @@ AudioSDL::PlayerMIDI::create_track(int track_id) {
   Data &data = Data::get_instance();
   Data::PSource data_source = data.get_data_source();
 
-  PBuffer midi = data_source->get_music(track_id);
+  return load_track(data_source->get_music(track_id));
+}
+
+Audio::PTrack
+AudioSDL::PlayerMIDI::load_track(PBuffer midi) {
   if (!midi) {
     return nullptr;
   }
