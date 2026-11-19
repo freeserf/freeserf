@@ -209,7 +209,7 @@ TEST(SaveGame, MissingFace) {
   for (unsigned int face : { 12u, 1u }) {
     Game game;
     game.init(3, Random("8667715887436237"));
-    game.add_player(35, 30, 40);
+    game.add_player(35, 30, 40, face < 12);
     game.get_player(0)->init_view(Player::Color{0, 0, 0}, face);
     std::string saved = save_state(&game);
     size_t start = saved.find("face = ");

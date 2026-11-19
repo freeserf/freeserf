@@ -29,6 +29,7 @@
 #include <memory>
 
 #include "src/player.h"
+#include "src/player-controller.h"
 #include "src/flag.h"
 #include "src/serf.h"
 #include "src/inventory.h"
@@ -40,13 +41,12 @@
 
 #define GAME_MAX_PLAYER_COUNT  4
 
+class PlayerInfo;
 class SaveReaderBinary;
 class SaveReaderText;
 class SaveWriterText;
 
 class Game {
-  /* The computer player reads the fields as the original does. */
-  friend class AI;
   /* The consistency check after loading reads them too. */
   friend class IntegrityCheck;
  public:
@@ -80,6 +80,8 @@ class Game {
   unsigned int gold_total;
 
   Players players;
+  std::list<PlayerController*> input_observers;
+  std::map<unsigned int, std::unique_ptr<PlayerController>> controllers;
   Flags flags;
   Inventories inventories;
   Buildings buildings;
@@ -121,7 +123,7 @@ class Game {
   bool game_end_pending;
 
   /* Work fields of the computer players. */
-  GameAI ai_game;
+  unsigned int ai_damping_ticks;
 
   int knight_morale_counter;
   int inventory_schedule_counter;
@@ -134,7 +136,6 @@ class Game {
 
   unsigned int get_tick() const { return tick; }
   bool is_paused() const { return game_speed == 0; }
-  GameAI &get_ai_game() { return ai_game; }
   void set_max_next_index(unsigned int value) { max_next_index = value; }
 
   int get_game_type() const { return game_type; }
@@ -155,8 +156,9 @@ class Game {
   Serf *get_serf_at_pos(MapPos pos);
 
   /* External interface */
+  unsigned int add_player(const PlayerInfo &info);
   unsigned int add_player(unsigned int intelligence, unsigned int supplies,
-                          unsigned int reproduction);
+                          unsigned int reproduction, bool computer = false);
   bool init(unsigned int map_size, const Random &random);
   void init_tutorial_enemy(const Player::Color &color);
 
@@ -239,7 +241,15 @@ class Game {
   Inventory *get_inventory(unsigned int index) { return inventories[index]; }
   Building *get_building(unsigned int index) { return buildings[index]; }
   Player *get_player(unsigned int index) { return players[index]; }
+  void add_input_observer(PlayerController* controller);
+  void remove_input_observer(PlayerController* controller);
+  PlayerController* get_controller(unsigned int index) const;
+  PlayerController& create_controller(Player& player, bool computer);
+  bool is_computer(unsigned int index) const;
 
+  const Buildings& get_buildings() const { return buildings; }
+  const Inventories& get_inventories() const { return inventories; }
+  const Serfs& get_serfs() const { return serfs; }
   ListSerfs get_player_serfs(Player *player);
   ListBuildings get_player_buildings(Player *player);
   ListSerfs get_serfs_in_inventory(Inventory *inventory);

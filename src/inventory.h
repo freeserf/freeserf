@@ -32,8 +32,6 @@ class SaveReaderText;
 class SaveWriterText;
 
 class Inventory : public GameObject {
-  /* The computer player reads the fields as the original does. */
-  friend class AI;
   /* The consistency check after loading reads them too. */
   friend class IntegrityCheck;
  public:
@@ -71,37 +69,39 @@ class Inventory : public GameObject {
   Inventory(Game *game, unsigned int index);
   virtual ~Inventory();
 
-  unsigned int get_owner() { return owner; }
+  unsigned int get_owner() const { return owner; }
   void set_owner(unsigned int owner) { this->owner = owner; }
 
-  int get_flag_index() { return flag; }
+  int get_flag_index() const { return flag; }
   void set_flag_index(int flag_index) { flag = flag_index; }
 
-  int get_building_index() { return building; }
+  int get_building_index() const { return building; }
   void set_building_index(int building_index) { building = building_index; }
 
-  Inventory::Mode get_res_mode() { return resource_mode; }
+  Inventory::Mode get_res_mode() const { return resource_mode; }
   void set_res_mode(Inventory::Mode mode) { resource_mode = mode; }
-  Inventory::Mode get_serf_mode() {
+  Inventory::Mode get_serf_mode() const {
     return serf_mode; }
   void set_serf_mode(Inventory::Mode mode) {
     serf_mode = mode; }
   bool have_any_out_mode() {
     return ((resource_mode & 2) != 0) || ((serf_mode & 2) != 0); }
 
-  int get_serf_queue_length() { return serfs_out; }
+  int get_serf_queue_length() const { return serfs_out; }
   void serf_away() { serfs_out--; }
   bool call_out_serf(Serf *serf);
   Serf *call_out_serf(Serf::Type type);
   bool call_internal(Serf *serf);
   Serf *call_internal(Serf::Type type);
   void serf_come_back() { generic_count++; }
-  size_t free_serf_count() { return generic_count; }
+  size_t free_serf_count() const { return generic_count; }
   bool have_serf(Serf::Type type) { return (serfs[type] != 0); }
 
-  unsigned int get_count_of(Resource::Type resource) {
-    return resources[resource]; }
-  ResourceMap get_all_resources() { return resources; }
+  unsigned int get_count_of(Resource::Type resource) const {
+    auto it = resources.find(resource);
+    return it == resources.end() ? 0 : it->second;
+  }
+  ResourceMap get_all_resources() const { return resources; }
   void set_count_of(Resource::Type resource, unsigned int count) {
     resources[resource] = count; }
   void pop_resource(Resource::Type resource) { resources[resource]--; }

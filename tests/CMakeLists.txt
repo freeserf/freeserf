@@ -138,3 +138,17 @@ gtest_add_tests(TARGET test_building
 foreach(test IN LISTS test_list)
   set_tests_properties(${test} PROPERTIES ENVIRONMENT "GTEST_OUTPUT=xml:${PROJECT_BINARY_DIR}/${test}.xml")
 endforeach(test)
+
+add_executable(test_ai test_ai.cc)
+target_check_style(test_ai)
+set_property(TARGET test_ai PROPERTY FOLDER "Tests")
+target_link_libraries(test_ai game tools gtest gtest_main ${CMAKE_THREAD_LIBS_INIT})
+gtest_add_tests(TARGET test_ai TEST_LIST test_list)
+
+add_executable(test_controllers test_controllers.cc)
+target_check_style(test_controllers)
+set_property(TARGET test_controllers PROPERTY FOLDER "Tests")
+target_link_libraries(test_controllers game tools gtest gtest_main ${CMAKE_THREAD_LIBS_INIT})
+target_compile_definitions(test_controllers PRIVATE
+  FREESERF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+gtest_add_tests(TARGET test_controllers TEST_LIST controller_tests)

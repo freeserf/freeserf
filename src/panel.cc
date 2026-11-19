@@ -26,6 +26,7 @@
 #include "src/data.h"
 #include "src/audio.h"
 #include "src/interface.h"
+#include "src/player-actions.h"
 #include "src/popup.h"
 #include "src/viewport.h"
 #include "src/freeserf.h"
@@ -318,9 +319,8 @@ PanelBar::button_click(int button, bool special) {
       interface->build_castle();
       break;
     case ButtonDestroyRoad: {
-      bool r = interface->get_player()->get_game()->demolish_road(
-                                                interface->get_map_cursor_pos(),
-                                                       interface->get_player());
+      bool r = interface->get_actions().demolish_road(
+          interface->get_map_cursor_pos());
       if (!r) {
         play_sound(Audio::TypeSfxNotAccepted);
         interface->update_map_cursor_pos(interface->get_map_cursor_pos());

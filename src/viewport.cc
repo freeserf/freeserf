@@ -2502,7 +2502,7 @@ Viewport::open_object_box(MapPos clk_pos) {
       interface->open_popup(PopupBox::TypeTransportInfo);
     }
 
-    player->temp_index = map->get_obj_index(clk_pos);
+    interface->set_selected_object(map->get_obj_index(clk_pos));
   } else { /* Building */
     Building *building = interface->get_game()->get_building_at_pos(clk_pos);
     if ((building == nullptr) || building->is_burning()) {
@@ -2534,10 +2534,10 @@ Viewport::open_object_box(MapPos clk_pos) {
         interface->open_popup(PopupBox::TypeBldStock);
       }
 
-      player->temp_index = map->get_obj_index(clk_pos);
+      interface->set_selected_object(map->get_obj_index(clk_pos));
     } else { /* Foreign building */
       /* TODO handle coop mode*/
-      player->building_attacked = building->get_index();
+      interface->set_attack_target(building->get_index());
 
       if (building->is_done() &&
           building->is_military()) {
@@ -2578,9 +2578,7 @@ Viewport::open_object_box(MapPos clk_pos) {
           default: NOT_REACHED(); break;
         }
 
-        int knights =
-               player->knights_available_for_attack(building->get_position());
-        player->knights_attacking = std::min(knights, max_knights);
+        interface->prepare_attack(building->get_index(), max_knights);
         interface->open_popup(PopupBox::TypeStartAttack);
       }
     }

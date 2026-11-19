@@ -64,22 +64,10 @@ Player::Player(Game* game, unsigned int index)
   castle_inventory = 0;
   reproduction_counter = 0;
   reproduction_reset = 0;
-  analysis_coal = 0;
-  analysis_stone = 0;
-  analysis_ironore = 0;
-  analysis_goldore = 0;
   initial_supplies = 0;
   knight_cycle_counter = 0;
   knight_morale = 0;
   gold_deposited = 0;
-  ai_value_0 = 0;
-  ai_value_1 = 0;
-  ai_value_2 = 0;
-  ai_value_3 = 0;
-  ai_value_4 = 0;
-  ai_value_5 = 0;
-  ai_intelligence = 0;
-  temp_index = 0;
 
   building = 0;
   /* No emergency program. */
@@ -91,7 +79,6 @@ Player::Player(Game* game, unsigned int index)
   lumberjack_index = 0;
   sawmill_index = 0;
   stonecutter_index = 0;
-  ai = PlayerAI();
   cont_search_after_non_optimal_find = 7;
   knights_to_spawn = 0;
   total_land_area = 0;
@@ -137,7 +124,6 @@ Player::Player(Game* game, unsigned int index)
   castle_knights = 0;
   send_knight_delay = 0;
   send_generic_delay = 0;
-  serf_index = 0;
 
   castle_score = 0;
 
@@ -165,11 +151,6 @@ Player::Player(Game* game, unsigned int index)
   for (int i = 0; i < 27; i++) {
     serf_count[i] = 0;
   }
-
-  /* Computer player state (Amiga player_init_all @0x5468). */
-  for (int i = 0; i < 25; i++) ai.build_damp[i] = 0xffff;
-  int *pending = &ai.u_1bc;
-  for (int i = 0; i < 16; i++) pending[i] = 0xffff;
 }
 
 // Initialize player values.
@@ -177,36 +158,21 @@ Player::Player(Game* game, unsigned int index)
 // Supplies and reproduction are usually limited to 0-40 in random map games.
 //
 // Args:
-//     face: the face image that represents this player.
-//           1-12 is AI, 13-14 is human player.
-//     color: Color of player as palette color index.
 //     supplies: Initial resource supplies at castle (0-50).
 //     reproduction: How quickly new serfs spawn during the game (0-60).
-//     intelligence: AI only (unused) (0-40).
 void
-Player::init(unsigned int _intelligence, unsigned int _supplies,
-             unsigned int _reproduction) {
+Player::init(unsigned int _supplies, unsigned int _reproduction) {
   set_flags_bits(0);
   in_game = true; /* Amiga player_init_all @0x54c4 */
 
   initial_supplies = _supplies;
   reproduction_reset = (60 - _reproduction) * 50;
-  ai_intelligence = (1300 * _intelligence) + 13535;
   reproduction_counter = static_cast<int>(reproduction_reset);
 }
 
 void
 Player::init_view(Color _color, unsigned int _face) {
   face = _face;
-
-  if (face < 12) { /* AI player */
-    computer = true;
-    /* With an AI player the scheduler cycle is 49 updates
-       (Amiga player_init_all @0x54e2). */
-    game->set_max_next_index(49);
-  }
-
-  if (is_ai()) init_ai_values(face);
 
   color = _color;
 }
@@ -223,28 +189,6 @@ Player::init_passive(Color _color) {
   for (int i = 0; i < 4; i++) {
     knight_occupation[i] = 0x44;
   }
-}
-
-/* Initialize AI parameters. */
-void
-Player::init_ai_values(size_t face_) {
-  const int ai_values_0[] = { 13, 10, 16, 9, 10, 8, 6, 10, 12, 5, 8 };
-  const int ai_values_1[] = { 10000, 13000, 16000, 16000, 18000, 20000,
-                              19000, 18000, 30000, 23000, 26000 };
-  const int ai_values_2[] = { 10000, 35000, 20000, 27000, 37000, 25000,
-                              40000, 30000, 50000, 35000, 40000 };
-  const int ai_values_3[] = { 0, 36, 0, 31, 8, 480, 3, 16, 0, 193, 39 };
-  const int ai_values_4[] = { 0, 30000, 5000, 40000, 50000, 20000, 45000,
-                              35000, 65000, 25000, 30000 };
-  const int ai_values_5[] = { 60000, 61000, 60000, 65400, 63000, 62000,
-                              65000, 63000, 64000, 64000, 64000 };
-
-  ai_value_0 = ai_values_0[face_ - 1];
-  ai_value_1 = ai_values_1[face_ - 1];
-  ai_value_2 = ai_values_2[face_ - 1];
-  ai_value_3 = ai_values_3[face_ - 1];
-  ai_value_4 = ai_values_4[face_ - 1];
-  ai_value_5 = ai_values_5[face_ - 1];
 }
 
 /* Enqueue a new notification message for player. */
@@ -441,7 +385,8 @@ Player::promote_serfs_to_knights(int number) {
 }
 
 int
-Player::available_knights_at_pos(MapPos pos, int index_, int dist) {
+Player::available_knights_at_pos(MapPos pos, int index_, int dist,
+                                 AttackOptions& options) const {
   const int min_level_hut[] = { 1, 1, 2, 2, 3 };
   const int min_level_tower[] = { 1, 2, 3, 4, 6 };
   const int min_level_fortress[] = { 1, 3, 6, 9, 12 };
@@ -457,7 +402,7 @@ Player::available_knights_at_pos(MapPos pos, int index_, int dist) {
 
   int bld_index = map->get_obj_index(pos);
   for (int i = 0; i < index_; i++) {
-    if (attacking_buildings[i] == bld_index) {
+    if (options.buildings[i] == bld_index) {
       return index_;
     }
   }
@@ -477,22 +422,27 @@ Player::available_knights_at_pos(MapPos pos, int index_, int dist) {
 
   if (index_ >= 64) return index_;
 
-  attacking_buildings[index_] = bld_index;
+  options.buildings[index_] = bld_index;
 
   size_t state = building_->get_threat_level();
   int knights_present = building_->get_knight_count();
   int to_send = knights_present - min_level[knight_occupation[state] & 0xf];
 
-  if (to_send > 0) attacking_knights[dist] += to_send;
+  if (to_send > 0) options.knights[dist] += to_send;
 
   return index_ + 1;
 }
 
-int
-Player::knights_available_for_attack(MapPos pos) {
+AttackOptions
+Player::query_attack(MapPos pos) const {
+  AttackOptions options;
+  Building* target = game->get_building_at_pos(pos);
+  if (target != nullptr) options.target = target->get_index();
+  std::copy(std::begin(attacking_buildings), std::end(attacking_buildings),
+            options.buildings);
   /* Reset counters. */
   for (int i = 0; i < 4; i++) {
-    attacking_knights[i] = 0;
+    options.knights[i] = 0;
   }
 
   int count = 0;
@@ -502,38 +452,50 @@ Player::knights_available_for_attack(MapPos pos) {
   for (int i = 0; i < 32; i++) {
     pos = map->move_right(pos);
     for (int j = 0; j < i+1; j++) {
-      count = available_knights_at_pos(pos, count, i >> 3);
+      count = available_knights_at_pos(pos, count, i >> 3, options);
       pos = map->move_down(pos);
     }
     for (int j = 0; j < i+1; j++) {
-      count = available_knights_at_pos(pos, count, i >> 3);
+      count = available_knights_at_pos(pos, count, i >> 3, options);
       pos = map->move_left(pos);
     }
     for (int j = 0; j < i+1; j++) {
-      count = available_knights_at_pos(pos, count, i >> 3);
+      count = available_knights_at_pos(pos, count, i >> 3, options);
       pos = map->move_up_left(pos);
     }
     for (int j = 0; j < i+1; j++) {
-      count = available_knights_at_pos(pos, count, i >> 3);
+      count = available_knights_at_pos(pos, count, i >> 3, options);
       pos = map->move_up(pos);
     }
     for (int j = 0; j < i+1; j++) {
-      count = available_knights_at_pos(pos, count, i >> 3);
+      count = available_knights_at_pos(pos, count, i >> 3, options);
       pos = map->move_right(pos);
     }
     for (int j = 0; j < i+1; j++) {
-      count = available_knights_at_pos(pos, count, i >> 3);
+      count = available_knights_at_pos(pos, count, i >> 3, options);
       pos = map->move_down_right(pos);
     }
   }
 
-  attacking_building_count = count;
+  options.building_count = count;
 
-  total_attacking_knights = 0;
+  options.total_knights = 0;
   for (int i = 0; i < 4; i++) {
-    total_attacking_knights += attacking_knights[i];
+    options.total_knights += options.knights[i];
   }
 
+  return options;
+}
+
+int
+Player::knights_available_for_attack(MapPos pos) {
+  AttackOptions options = query_attack(pos);
+  std::copy(std::begin(options.buildings), std::end(options.buildings),
+            attacking_buildings);
+  std::copy(std::begin(options.knights), std::end(options.knights),
+            attacking_knights);
+  attacking_building_count = options.building_count;
+  total_attacking_knights = options.total_knights;
   return total_attacking_knights;
 }
 
@@ -544,7 +506,7 @@ Player::start_attack() {
   const int min_level_fortress[] = { 1, 3, 6, 9, 12 };
 
   Building *target = game->get_building(building_attacked);
-  if (!target->is_done() || !target->is_military() ||
+  if (target == nullptr || !target->is_done() || !target->is_military() ||
       !target->is_active() || target->get_threat_level() != 3) {
     return;
   }
@@ -553,7 +515,8 @@ Player::start_attack() {
   for (int i = 0; i < attacking_building_count; i++) {
     /* TODO building index may not be valid any more(?). */
     Building *b = game->get_building(attacking_buildings[i]);
-    if (b->is_burning() || map->get_owner(b->get_position()) != index) {
+    if (b == nullptr || b->is_burning() ||
+        map->get_owner(b->get_position()) != index) {
       continue;
     }
 
@@ -622,8 +585,7 @@ Player::get_flags_bits() const {
   return (castle ? BIT(0) : 0) | (strongest ? BIT(1) : 0) |
          (knight_cycling ? BIT(2) : 0) | (message ? BIT(3) : 0) |
          (knight_level_reduced ? BIT(4) : 0) |
-         (knight_cycling_second ? BIT(5) : 0) | (in_game ? BIT(6) : 0) |
-         (computer ? BIT(7) : 0);
+         (knight_cycling_second ? BIT(5) : 0) | (in_game ? BIT(6) : 0);
 }
 
 void
@@ -635,23 +597,17 @@ Player::set_flags_bits(int bits) {
   knight_level_reduced = BIT_TEST(bits, 4);
   knight_cycling_second = BIT_TEST(bits, 5);
   in_game = BIT_TEST(bits, 6);
-  computer = BIT_TEST(bits, 7);
 }
 
 int
 Player::get_build_bits() const {
-  return (no_military ? BIT(0) : 0) | (no_flag ? BIT(1) : 0) |
-         (serfs_spawning ? BIT(2) : 0) | (castle_standing ? BIT(3) : 0) |
-         (water_roads ? BIT(4) : 0);
+  return (serfs_spawning ? BIT(2) : 0) | (castle_standing ? BIT(3) : 0);
 }
 
 void
 Player::set_build_bits(int bits) {
-  no_military = BIT_TEST(bits, 0);
-  no_flag = BIT_TEST(bits, 1);
   serfs_spawning = BIT_TEST(bits, 2);
   castle_standing = BIT_TEST(bits, 3);
-  water_roads = BIT_TEST(bits, 4);
 }
 
 int
@@ -752,10 +708,6 @@ Player::building_captured(Building *building_) {
 
     /* Change owner of building */
     building_->set_owner(index);
-
-    if (is_ai()) {
-      /* TODO AI */
-    }
   }
 }
 
@@ -1121,10 +1073,6 @@ Player::update() {
 
   if (!is_in_game()) return;
 
-  if (is_ai()) {
-    if (ai.u_1b2 != 0) ai.u_1b2 -= 1;
-    if (ai.u_1b0 != 0) ai.u_1b0 -= 1;
-  }
 
   if (cycling_knight()) {
     knight_cycle_counter -= delta;
@@ -1229,7 +1177,6 @@ Player::update_knight_morale() {
 
   /* Military strength against the other players, used by the AI (Amiga
      player_update_knight_morale @0xb4bc). */
-  ai.military_ratio = AI::calc_military_ratio(game, this);
 
   military_max_gold = 0;
 }
@@ -1436,14 +1383,9 @@ operator >> (SaveReaderBinary &reader, Player &player)  {
   reader >> v16;  // 438
   player.knights_attacking = v16;
 
-  reader >> v16;  // 440
-  player.analysis_goldore = v16;
-  reader >> v16;  // 442
-  player.analysis_ironore = v16;
-  reader >> v16;  // 444
-  player.analysis_coal = v16;
-  reader >> v16;  // 446
-  player.analysis_stone = v16;
+  /* 440..446: the last ground analysis (gold, iron, coal, stone), not
+     used. */
+  for (int i = 0; i < 4; i++) reader >> v16;
 
   reader >> v16;  // 448
   player.food_stonemine = v16;
@@ -1501,10 +1443,6 @@ operator >> (SaveReaderText &reader, Player &player) {
   reader.value("color")[1] >> val; player.color.green = val;
   reader.value("color")[2] >> val; player.color.blue = val;
   reader.value("face") >> player.face;
-  /* Older saves kept no face (-1): a human face or an AI character. */
-  if (player.face > 13) {
-    player.face = player.is_ai() ? 1 + player.index : 12;
-  }
   /* Older saves have no emergency program; it counts as over. */
   if (reader.has_value("emergency_flags")) {
     reader.value("emergency_flags") >> bits;
@@ -1576,30 +1514,8 @@ operator >> (SaveReaderText &reader, Player &player) {
   reader.value("castle_knights") >> player.castle_knights;
   reader.value("castle_knights_wanted") >> player.castle_knights_wanted;
 
-  /* Computer player state (all ints, see ai.h). */
-  if (reader.has_value("ai")) {
+  if (reader.has_value("knight_cycle_counter")) {
     reader.value("knight_cycle_counter") >> player.knight_cycle_counter;
-    reader.value("ai_intelligence") >> player.ai_intelligence;
-    reader.value("ai_values")[0] >> player.ai_value_0;
-    reader.value("ai_values")[1] >> player.ai_value_1;
-    reader.value("ai_values")[2] >> player.ai_value_2;
-    reader.value("ai_values")[3] >> player.ai_value_3;
-    reader.value("ai_values")[4] >> player.ai_value_4;
-    reader.value("ai_values")[5] >> player.ai_value_5;
-    int *ai = reinterpret_cast<int *>(&player.ai);
-    for (size_t i = 0; i < sizeof(player.ai) / sizeof(int); i++) {
-      reader.value("ai")[i] >> ai[i];
-    }
-  } else if (player.is_ai()) {
-    /* Older saves have no computer player state: the AI starts with the
-       values of its face and the highest intelligence, past the castle
-       placement if the castle stands. */
-    player.init_ai_values(player.face);
-    player.ai_intelligence = (1300 * 40) + 13535;
-    if (player.has_castle()) {
-      player.ai.phase = 2;
-      player.ai.counter = 0xffff;
-    }
   }
 
   /* Older saves did not keep these. The castle is found again after
@@ -1745,17 +1661,6 @@ operator << (SaveWriterText &writer, Player &player) {
   writer.value("castle_knights_wanted") << player.castle_knights_wanted;
 
   writer.value("knight_cycle_counter") << player.knight_cycle_counter;
-  writer.value("ai_intelligence") << player.ai_intelligence;
-  writer.value("ai_values") << player.ai_value_0;
-  writer.value("ai_values") << player.ai_value_1;
-  writer.value("ai_values") << player.ai_value_2;
-  writer.value("ai_values") << player.ai_value_3;
-  writer.value("ai_values") << player.ai_value_4;
-  writer.value("ai_values") << player.ai_value_5;
-  const int *ai = reinterpret_cast<const int *>(&player.ai);
-  for (size_t i = 0; i < sizeof(player.ai) / sizeof(int); i++) {
-    writer.value("ai") << ai[i];
-  }
 
   writer.value("castle") << player.building;
   writer.value("castle_inventory") << player.castle_inventory;
