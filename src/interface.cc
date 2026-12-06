@@ -30,6 +30,7 @@
 #include <utility>
 
 #include "src/misc.h"
+#include "src/human-controller.h"
 #include "src/debug.h"
 #include "src/data.h"
 #include "src/audio.h"
@@ -596,6 +597,8 @@ Interface::set_game(PGame new_game) {
     viewport = nullptr;
   }
 
+  human_controller.reset();
+  player = nullptr;
   game = std::move(new_game);
   autosave_last_ticks = EventLoop::get_instance().get_ticks();
   autosave_last_game_tick = 0;
@@ -644,11 +647,14 @@ Interface::set_player(unsigned int player_index) {
   }
 
   if (!game) {
+    human_controller.reset();
     player = nullptr;
     return;
   }
 
   player = game->get_player(player_index);
+  human_controller.reset(player ? new HumanController(game.get(), *player)
+                                : nullptr);
 
   /* Move viewport to initial position */
   MapPos init_pos = game->get_map()->pos(0, 0);
@@ -740,7 +746,7 @@ Interface::build_road_segment(Direction dir, bool special) {
     if (!special || !game->can_join_road(map_cursor_pos, dir, player)) {
       return -1;
     }
-    if (!game->build_flag(target, player)) {
+    if (!get_actions().build_flag(target)) {
       return -1;
     }
   }
@@ -756,7 +762,7 @@ Interface::build_road_segment(Direction dir, bool special) {
 
   if (game->get_map()->get_obj(dest) == Map::ObjectFlag) {
     /* Existing flag at destination, try to connect. */
-    if (!game->build_road(building_road, player)) {
+    if (!get_actions().build_road(building_road)) {
       build_road_end();
       return -1;
     } else {
@@ -768,8 +774,8 @@ Interface::build_road_segment(Direction dir, bool special) {
     /* No existing paths at destination, build segment. A special click
        also builds a flag there and finishes the road. */
     if (special && game->can_build_flag(dest, player) &&
-        game->build_flag(dest, player)) {
-      bool built = game->build_road(building_road, player);
+        get_actions().build_flag(dest)) {
+      bool built = get_actions().build_road(building_road);
       build_road_end();
       update_map_cursor_pos(dest);
       return built ? 1 : -1;
@@ -828,7 +834,7 @@ Interface::demolish_object() {
 
   if (map_cursor_type == CursorTypeRemovableFlag) {
     play_sound(Audio::TypeSfxClick);
-    game->demolish_flag(map_cursor_pos, player);
+    get_actions().demolish_flag(map_cursor_pos);
   } else if (map_cursor_type == CursorTypeBuilding) {
     Building *building = game->get_building_at_pos(map_cursor_pos);
 
@@ -840,7 +846,7 @@ Interface::demolish_object() {
     }
 
     play_sound(Audio::TypeSfxAhhh);
-    game->demolish_building(map_cursor_pos, player);
+    get_actions().demolish_building(map_cursor_pos);
   } else {
     play_sound(Audio::TypeSfxNotAccepted);
     update_interface();
@@ -850,7 +856,7 @@ Interface::demolish_object() {
 /* Build new flag. */
 void
 Interface::build_flag() {
-  if (!game->build_flag(map_cursor_pos, player)) {
+  if (!get_actions().build_flag(map_cursor_pos)) {
     play_sound(Audio::TypeSfxNotAccepted);
     return;
   }
@@ -866,7 +872,7 @@ Interface::build_building(Building::Type type, bool special) {
     if (!special) {
       return;
     }
-    if (!game->replace_building(map_cursor_pos, type, player)) {
+    if (!get_actions().replace_building(map_cursor_pos, type)) {
       play_sound(Audio::TypeSfxNotAccepted);
       return;
     }
@@ -876,7 +882,7 @@ Interface::build_building(Building::Type type, bool special) {
     return;
   }
 
-  if (!game->build_building(map_cursor_pos, type, player)) {
+  if (!get_actions().build_building(map_cursor_pos, type)) {
     play_sound(Audio::TypeSfxNotAccepted);
     return;
   }
@@ -892,7 +898,7 @@ Interface::build_building(Building::Type type, bool special) {
 /* Build castle. */
 void
 Interface::build_castle() {
-  if (!game->build_castle(map_cursor_pos, player)) {
+  if (!get_actions().build_castle(map_cursor_pos)) {
     play_sound(Audio::TypeSfxNotAccepted);
     return;
   }
@@ -903,10 +909,10 @@ Interface::build_castle() {
 
 void
 Interface::build_road() {
-  bool r = game->build_road(building_road, player);
+  bool r = get_actions().build_road(building_road);
   if (!r) {
     play_sound(Audio::TypeSfxNotAccepted);
-    game->demolish_flag(map_cursor_pos, player);
+    get_actions().demolish_flag(map_cursor_pos);
   } else {
     play_sound(Audio::TypeSfxAccepted);
     build_road_end();
@@ -1371,4 +1377,73 @@ Interface::on_new_game(PGame new_game) {
 void
 Interface::on_end_game(PGame /*game*/) {
   set_game(nullptr);
+}
+
+PlayerActions&
+Interface::get_actions() const {
+  return human_controller->get_actions();
+}
+
+unsigned int
+Interface::get_selected_object() const {
+  return human_controller->selected_object;
+}
+
+void
+Interface::set_selected_object(unsigned int object) {
+  human_controller->selected_object = object;
+}
+
+unsigned int
+Interface::get_attack_target() const {
+  return human_controller->attack_selection.target;
+}
+
+void
+Interface::set_attack_target(unsigned int target) {
+  human_controller->attack_selection.target = target;
+}
+
+void
+Interface::prepare_attack(unsigned int target, int max_knights) {
+  int knights = human_controller->prepare_attack(target);
+  human_controller->attack_selection.knights = std::min(knights, max_knights);
+}
+
+const AttackOptions&
+Interface::get_attack_options() const {
+  return human_controller->attack_selection.options;
+}
+
+int
+Interface::get_attacking_knights() const {
+  return human_controller->attack_selection.knights;
+}
+
+void
+Interface::change_attacking_knights(int delta) {
+  auto& selection = human_controller->attack_selection;
+  // Selecting a distance can exceed 100; only the increase button caps it.
+  if (delta < 0) {
+    selection.knights = std::max(selection.knights + delta, 0);
+  } else {
+    selection.knights =
+        std::min(selection.knights + delta,
+                 std::min(selection.options.total_knights, 100));
+  }
+}
+
+void
+Interface::select_attacking_knights(unsigned int distance) {
+  if (distance >= 4) return;
+  auto& selection = human_controller->attack_selection;
+  selection.knights = 0;
+  for (unsigned int i = 0; i <= distance; i++) {
+    selection.knights += selection.options.knights[i];
+  }
+}
+
+bool
+Interface::start_attack() {
+  return human_controller->start_attack();
 }

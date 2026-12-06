@@ -22,6 +22,7 @@
 #ifndef SRC_INTERFACE_H_
 #define SRC_INTERFACE_H_
 
+#include <memory>
 #include <string>
 
 #include "src/misc.h"
@@ -39,6 +40,8 @@ static const unsigned int map_building_sprite[] = {
   0xa2, 0xa0, 0xa1, 0x99, 0x9d, 0x9e, 0x98, 0x9f, 0xb2
 };
 
+class HumanController;
+class PlayerActions;
 class Viewport;
 class PanelBar;
 class PopupBox;
@@ -90,6 +93,7 @@ class Interface : public GuiObject, public GameManager::Handler {
 
  protected:
   PGame game;
+  std::unique_ptr<HumanController> human_controller;
 
   Random random;
 
@@ -231,7 +235,21 @@ class Interface : public GuiObject, public GameManager::Handler {
   void return_from_message();
   void close_message();
 
-  Player *get_player() const { return player; }
+  Player*
+  get_player() const {
+    return player;
+  }
+  unsigned int get_selected_object() const;
+  void set_selected_object(unsigned int object);
+  unsigned int get_attack_target() const;
+  void set_attack_target(unsigned int target);
+  void prepare_attack(unsigned int target, int max_knights);
+  const AttackOptions& get_attack_options() const;
+  int get_attacking_knights() const;
+  void change_attacking_knights(int delta);
+  void select_attacking_knights(unsigned int distance);
+  bool start_attack();
+  PlayerActions& get_actions() const;
   void set_player(unsigned int player);
   void update_map_cursor_pos(MapPos pos);
   void move_to_castle();

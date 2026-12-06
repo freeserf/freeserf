@@ -24,7 +24,6 @@
 #include <memory>
 
 #include "src/game.h"
-#include "src/ai.h"
 
 Character characters[] = {
   { 0, "ERROR", "ERROR"},
@@ -531,20 +530,8 @@ GameInfo::instantiate() {
   }
   game->set_game_type(game_type, level);
 
-  /* Initialize player and build initial castle */
-  for (PPlayerInfo player_info : players) {
-    unsigned int index = game->add_player(player_info->get_intelligence(),
-                                          player_info->get_supplies(),
-                                          player_info->get_reproduction());
-    Player *player = game->get_player(index);
-    player->init_view(player_info->get_color(), player_info->get_face());
-
-    PlayerInfo::Pos castle_pos = player_info->get_castle_pos();
-    if (castle_pos.col > -1 && castle_pos.row > -1) {
-      MapPos pos = game->get_map()->pos(castle_pos.col, castle_pos.row);
-      AI::castle_given(game.get(), player, pos);
-      game->build_castle(pos, player);
-    }
+  for (const PPlayerInfo &player_info : players) {
+    game->add_player(*player_info);
   }
 
   if (game_type == Game::GameTypeTutorial && level == 6) {

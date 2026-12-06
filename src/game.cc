@@ -25,6 +25,7 @@
 
 #include "src/game.h"
 
+#include <utility>
 #include <string>
 #include <algorithm>
 #include <map>
@@ -34,9 +35,12 @@
 
 #include "src/savegame.h"
 #include "src/ai.h"
+#include "src/ai-controller.h"
+#include "src/human-controller.h"
 #include "src/debug.h"
 #include "src/log.h"
 #include "src/misc.h"
+#include "src/mission.h"
 #include "src/inventory.h"
 #include "src/map.h"
 #include "src/map-generator.h"
@@ -58,7 +62,7 @@ Game::Game()
   , military_leader(-1)
   , winning_player(-1)
   , game_end_pending(false)
-  , ai_game() {
+  , ai_damping_ticks(0) {
   players = Players(this);
   flags = Flags(this);
   inventories = Inventories(this);
@@ -106,6 +110,7 @@ Game::Game()
 }
 
 Game::~Game() {
+  controllers.clear();
   serfs.clear();
   inventories.clear();
   buildings.clear();
@@ -131,6 +136,7 @@ void
 Game::update_knight_morale() {
   for (Player *player : players) {
     player->update_knight_morale();
+    get_controller(player->get_index())->after_morale_update();
   }
 }
 
@@ -476,7 +482,10 @@ Game::update_buildings() {
   while (i != blds.end()) {
     Building *building = *i;
     ++i;
-    building->update(tick);
+    if (building->update(tick) == Building::UpdateResult::ConstructionReady) {
+      get_controller(building->get_owner())->update_construction(*building);
+      building->update_construction_requests();
+    }
   }
 }
 
@@ -775,7 +784,7 @@ Game::update() {
   last_tick = tick;
   tick += game_speed;
   tick_diff = tick - last_tick;
-  ai_game.ticks_288 = (ai_game.ticks_288 + tick_diff) & 0xffff;
+  ai_damping_ticks += tick_diff;
 
   clear_serf_request_failure();
   map->update(tick, &init_map_rnd);
@@ -783,6 +792,7 @@ Game::update() {
   /* Update players */
   for (Player *player : players) {
     player->update();
+    get_controller(player->get_index())->after_player_update();
   }
 
   /* Scheduler of the original (Amiga update_scheduled @0xa864): next_index
@@ -795,13 +805,17 @@ Game::update() {
   if (next_index < 32) {
     if (game_speed != 0 && flags.get_max_index() < 50) {
       Player *player = get_player(next_index & 3);
-      if (player != nullptr && player->is_in_game() && player->is_ai()) {
-        AI::scan_sites(this, player);
+      if (player != nullptr && player->is_in_game()) {
+        get_controller(player->get_index())->scan_sites();
       }
     }
   } else if (next_index == 32) {
     if (game_speed != 0) {
-      AI::update_build_damping_all(this);
+      unsigned int elapsed = ai_damping_ticks;
+      ai_damping_ticks = 0;
+      for (Player *player : players) {
+        get_controller(player->get_index())->update_build_damping(elapsed);
+      }
       for (Player *player : players) {
         player->update_emergency_program();
       }
@@ -811,9 +825,8 @@ Game::update() {
        intelligence roll, passes on to the next slot. */
     while (true) {
       Player *player = get_player((next_index - 33) & 3);
-      if (player != nullptr && player->is_in_game() && player->is_ai() &&
-          random_int() < static_cast<uint16_t>(player->get_ai_intelligence())) {
-        AI::update(this, player);
+      if (player != nullptr && player->is_in_game() &&
+          get_controller(player->get_index())->take_turn()) {
         break;
       }
 
@@ -1061,10 +1074,8 @@ Game::flag_reset_transport(Flag *flag) {
 
 void
 Game::building_remove_player_refs(Building *building) {
-  for (Player *player : players) {
-    if (player->temp_index == building->get_index()) {
-      player->temp_index = 0;
-    }
+  for (PlayerController* observer : input_observers) {
+    observer->object_removed(building->get_index(), true);
   }
 }
 
@@ -1891,10 +1902,8 @@ Game::build_castle(MapPos pos, Player *player) {
 
 void
 Game::flag_remove_player_refs(Flag *flag) {
-  for (Player *player : players) {
-    if (player->temp_index == flag->get_index()) {
-      player->temp_index = 0;
-    }
+  for (PlayerController* observer : input_observers) {
+    observer->object_removed(flag->get_index(), false);
   }
 }
 
@@ -2276,7 +2285,8 @@ Game::occupy_enemy_building(Building *building, int player_num) {
 
     update_land_ownership(building->get_position());
 
-    AI::building_conquered(this, player, flag->get_position());
+    get_controller(player->get_index())
+        ->building_conquered(flag->get_position());
   }
 }
 
@@ -2333,17 +2343,42 @@ Game::set_inventory_serf_mode(Inventory *inventory, int mode) {
   }
 }
 
+/* Create a player from the initial game setup, including its controller
+   personality and the optional starting castle. */
+unsigned int
+Game::add_player(const PlayerInfo &info) {
+  unsigned int index =
+      add_player(info.get_intelligence(), info.get_supplies(),
+                 info.get_reproduction(), info.get_face() < 12);
+  Player *player = get_player(index);
+  PlayerController *controller = get_controller(index);
+  player->init_view(info.get_color(), info.get_face());
+  controller->init_view(info.get_face());
+
+  PlayerInfo::Pos castle_pos = info.get_castle_pos();
+  if (castle_pos.col > -1 && castle_pos.row > -1) {
+    MapPos pos = map->pos(castle_pos.col, castle_pos.row);
+    controller->castle_given(pos);
+    build_castle(pos, player);
+  }
+  return index;
+}
+
 // Add new player to the game. Returns the player number.
 unsigned int
 Game::add_player(unsigned int intelligence, unsigned int supplies,
-                 unsigned int reproduction) {
-  /* Allocate object */
+                 unsigned int reproduction, bool computer) {
+  /* Allocate the concrete player type. */
   Player *player = players.allocate();
   if (player == nullptr) {
     throw ExceptionFreeserf("Failed to create new player.");
   }
 
-  player->init(intelligence, supplies, reproduction);
+  create_controller(*player, computer);
+  player->init(supplies, reproduction);
+  get_controller(player->get_index())->init(intelligence);
+  get_controller(player->get_index())
+      ->init_view(get_controller(player->get_index())->default_face());
 
   /* Update map values dependent on player count */
   map_gold_morale_factor = 10 * 1024 * static_cast<int>(players.size());
@@ -2853,9 +2888,14 @@ operator >> (SaveReaderBinary &reader, Game &game) {
     player_reader.skip(130);
     player_reader >> v8;
     if (BIT_TEST(v8, 6)) {
+      uint8_t build_bits;
+      player_reader >> build_bits;  // 131: simulation and controller bits
       player_reader.reset();
       Player *player = game.players.get_or_insert(i);
+      PlayerController &controller =
+        game.create_controller(*player, BIT_TEST(v8, 7));
       player_reader >> *player;
+      controller.read_legacy_build_bits(build_bits);
     }
   }
 
@@ -3077,7 +3117,7 @@ operator >> (SaveReaderText &reader, Game &game) {
 
   game_reader->value("gold_deposit") >> game.gold_total;
   if (game_reader->has_value("ai_ticks")) {
-    game_reader->value("ai_ticks") >> game.ai_game.ticks_288;
+    game_reader->value("ai_ticks") >> game.ai_damping_ticks;
   }
   /* Older saves did not keep these: the generator of the map is the game's,
      the counters start again. */
@@ -3113,10 +3153,24 @@ operator >> (SaveReaderText &reader, Game &game) {
   game.map->set_update_state(update_state);
 
   for (SaveReaderText* subreader : reader.get_sections("player")) {
+    int flags = 0;
+    subreader->value("flags") >> flags;
     Player *p = game.players.get_or_insert(subreader->get_number());
+    PlayerController& controller =
+        game.create_controller(*p, BIT_TEST(flags, 7));
     *subreader >> *p;
+    /* Older saves kept no face (-1): choose one for the controller kind
+       before initializing AI state from saves without the ai fields. */
+    if (p->get_face() > 13) {
+      p->init_view(p->get_color(), controller.default_face());
+    }
+    int build_bits = 0;
+    subreader->value("build") >> build_bits;
+    controller.read_legacy_build_bits(build_bits);
+    controller.read_state(*subreader);
     /* Older saves did not use the AI slots. */
-    if (p->is_ai() && game.max_next_index < 49) game.max_next_index = 49;
+    if (game.is_computer(p->get_index()) && game.max_next_index < 49)
+      game.max_next_index = 49;
   }
 
   for (SaveReaderText* subreader : reader.get_sections("flag")) {
@@ -3235,7 +3289,7 @@ operator << (SaveWriterText &writer, Game &game) {
   writer.value("resource_history_index") << game.resource_history_index;
 
   writer.value("max_next_index") << game.max_next_index;
-  writer.value("ai_ticks") << game.ai_game.ticks_288;
+  writer.value("ai_ticks") << game.ai_damping_ticks;
   writer.value("map_random") << (std::string)game.init_map_rnd;
   writer.value("knight_morale_counter") << game.knight_morale_counter;
   writer.value("inventory_schedule_counter") <<
@@ -3262,6 +3316,17 @@ operator << (SaveWriterText &writer, Game &game) {
     SaveWriterText &player_writer = writer.add_section("player",
                                                        player->get_index());
     player_writer << *player;
+    /* Keep controller state in the legacy player section. Flags and build
+       combine the player's simulation bits with the controller's bits. */
+    PlayerController *controller = game.get_controller(player->get_index());
+    SaveWriterTextValue flags;
+    flags << (player->get_flags_bits() |
+      (controller->type() == PlayerController::Computer ? BIT(7) : 0));
+    player_writer.value("flags") = flags;
+    SaveWriterTextValue build;
+    build << (player->get_build_bits() | controller->legacy_build_bits());
+    player_writer.value("build") = build;
+    controller->write_state(player_writer);
   }
 
   for (Flag *flag : game.flags) {
@@ -3292,4 +3357,37 @@ operator << (SaveWriterText &writer, Game &game) {
   writer << *game.map;
 
   return writer;
+}
+
+PlayerController*
+Game::get_controller(unsigned int index) const {
+  auto it = controllers.find(index);
+  return it == controllers.end() ? nullptr : it->second.get();
+}
+
+PlayerController&
+Game::create_controller(Player& player, bool computer) {
+  std::unique_ptr<PlayerController> controller;
+  if (computer) controller.reset(new AIController(this, player));
+  else controller.reset(new HumanController(this, player));
+  PlayerController* result = controller.get();
+  controllers[player.get_index()] = std::move(controller);
+  return *result;
+}
+
+bool
+Game::is_computer(unsigned int index) const {
+  PlayerController* controller = get_controller(index);
+  return controller != nullptr &&
+         controller->type() == PlayerController::Computer;
+}
+
+void
+Game::add_input_observer(PlayerController* controller) {
+  input_observers.push_back(controller);
+}
+
+void
+Game::remove_input_observer(PlayerController* controller) {
+  input_observers.remove(controller);
 }

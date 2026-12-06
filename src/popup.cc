@@ -32,6 +32,7 @@
 #include "src/audio.h"
 #include "src/gfx.h"
 #include "src/interface.h"
+#include "src/player-actions.h"
 #include "src/event_loop.h"
 #include "src/minimap.h"
 #include "src/mission.h"
@@ -1549,7 +1550,8 @@ PopupBox::draw_start_attack_redraw_box() {
   /* TODO Should overwrite the previously drawn number.
      Just use fill_rect(), perhaps? */
   draw_green_string(6, 116, "    ");
-  draw_green_number(7, 116, interface->get_player()->knights_attacking);
+  draw_green_number(
+      7, 116, interface->get_attacking_knights());
 }
 
 void
@@ -1587,8 +1589,13 @@ PopupBox::draw_start_attack_box() {
                         building_layout[i]);
   }
 
-  Building *building = interface->get_game()->get_building(
-                                    interface->get_player()->building_attacked);
+  Building* building = interface->get_game()->get_building(
+      interface->get_attack_target());
+  if (interface->get_attack_target() == 0 ||
+      building == nullptr) {
+    interface->close_popup();
+    return;
+  }
   int ly = 0;
 
   switch (building->get_type()) {
@@ -1604,7 +1611,9 @@ PopupBox::draw_start_attack_box() {
 
   /* Draw number of knight at each distance. */
   for (int i = 0; i < 4; i++) {
-    draw_green_number(1+4*i, 96, interface->get_player()->attacking_knights[i]);
+    draw_green_number(
+        1 + 4 * i, 96,
+        interface->get_attack_options().knights[i]);
   }
 
   draw_start_attack_redraw_box();
@@ -1997,13 +2006,13 @@ PopupBox::draw_castle_res_box() {
   draw_box_background(PatternPlaidAlongGreen);
   draw_custom_icon_box(layout);
 
-  if (interface->get_player()->temp_index == 0) {
+  if (interface->get_selected_object() == 0) {
     interface->close_popup();
     return;
   }
 
-  Building *building =
-       interface->get_game()->get_building(interface->get_player()->temp_index);
+  Building* building = interface->get_game()->get_building(
+      interface->get_selected_object());
   if (building->is_burning()) {
     interface->close_popup();
     return;
@@ -2024,13 +2033,13 @@ void
 PopupBox::draw_mine_output_box() {
   draw_box_background(PatternPlaidAlongGreen);
 
-  if (interface->get_player()->temp_index == 0) {
+  if (interface->get_selected_object() == 0) {
     interface->close_popup();
     return;
   }
 
-  Building *building =
-       interface->get_game()->get_building(interface->get_player()->temp_index);
+  Building* building = interface->get_game()->get_building(
+      interface->get_selected_object());
   if (building->is_burning()) {
     interface->close_popup();
     return;
@@ -2097,13 +2106,13 @@ void
 PopupBox::draw_ordered_building_box() {
   draw_box_background(PatternPlaidAlongGreen);
 
-  if (interface->get_player()->temp_index == 0) {
+  if (interface->get_selected_object() == 0) {
     interface->close_popup();
     return;
   }
 
-  Building *building =
-       interface->get_game()->get_building(interface->get_player()->temp_index);
+  Building* building = interface->get_game()->get_building(
+      interface->get_selected_object());
   if (building->is_burning()) {
     interface->close_popup();
     return;
@@ -2136,12 +2145,13 @@ PopupBox::draw_defenders_box() {
   draw_box_background(PatternPlaidAlongGreen);
 
   Player *player = interface->get_player();
-  if (player->temp_index == 0) {
+  if (interface->get_selected_object() == 0) {
     interface->close_popup();
     return;
   }
 
-  Building *building = interface->get_game()->get_building(player->temp_index);
+  Building* building = interface->get_game()->get_building(
+      interface->get_selected_object());
   if (building->is_burning()) {
     interface->close_popup();
     return;
@@ -2225,13 +2235,13 @@ PopupBox::draw_transport_info_box() {
 
   draw_box_background(PatternPlaidAlongGreen);
 
-  if (interface->get_player()->temp_index == 0) {
+  if (interface->get_selected_object() == 0) {
     interface->close_popup();
     return;
   }
 
-  Flag *flag =
-           interface->get_game()->get_flag(interface->get_player()->temp_index);
+  Flag* flag = interface->get_game()->get_flag(
+      interface->get_selected_object());
 
 #if 1
   /* Draw viewport of flag */
@@ -2268,7 +2278,8 @@ PopupBox::draw_transport_info_box() {
 
   /* Road merge button: a road passes the flag around a corner and can be
      led through it (as in the original game). */
-  if (!interface->get_player()->is_ai() &&
+  if (!interface->get_game()->is_computer(
+          interface->get_player()->get_index()) &&
       interface->get_game()->flag_has_road_corner(flag->get_position())) {
     draw_popup_icon(7, 51, 0x135);
   }
@@ -2302,13 +2313,13 @@ PopupBox::draw_castle_serf_box() {
   draw_box_background(PatternPlaidAlongGreen);
   draw_custom_icon_box(layout);
 
-  if (interface->get_player()->temp_index == 0) {
+  if (interface->get_selected_object() == 0) {
     interface->close_popup();
     return;
   }
 
-  Building *building =
-       interface->get_game()->get_building(interface->get_player()->temp_index);
+  Building* building = interface->get_game()->get_building(
+      interface->get_selected_object());
   if (building->is_burning()) {
     interface->close_popup();
     return;
@@ -2356,13 +2367,13 @@ PopupBox::draw_resdir_box() {
   draw_box_background(PatternPlaidAlongGreen);
   draw_custom_icon_box(layout);
 
-  if (interface->get_player()->temp_index == 0) {
+  if (interface->get_selected_object() == 0) {
     interface->close_popup();
     return;
   }
 
-  Building *building =
-       interface->get_game()->get_building(interface->get_player()->temp_index);
+  Building* building = interface->get_game()->get_building(
+      interface->get_selected_object());
   if (building->is_burning()) {
     interface->close_popup();
     return;
@@ -2573,13 +2584,13 @@ void
 PopupBox::draw_building_stock_box() {
   draw_box_background(PatternPlaidAlongGreen);
 
-  if (interface->get_player()->temp_index == 0) {
+  if (interface->get_selected_object() == 0) {
     interface->close_popup();
     return;
   }
 
-  Building *building = interface->get_game()->get_building(
-                                           interface->get_player()->temp_index);
+  Building* building = interface->get_game()->get_building(
+      interface->get_selected_object());
   if (building->is_burning()) {
     interface->close_popup();
     return;
@@ -3012,13 +3023,8 @@ PopupBox::move_sett_5_6_item(int up, int to_end) {
   }
 
   if (next_value >= 1 && next_value < 27) {
-    int delta = next_value > cur_value ? -1 : 1;
-    int min = next_value > cur_value ? cur_value+1 : next_value;
-    int max = next_value > cur_value ? next_value : cur_value-1;
-    for (int i = 0; i < 26; i++) {
-      if (prio[i] >= min && prio[i] <= max) prio[i] += delta;
-    }
-    prio[cur] = next_value;
+    interface->get_actions().move_resource_priority(
+      interface->get_popup_box()->get_box() != TypeSett5, cur, next_value);
   }
 }
 
@@ -3027,7 +3033,7 @@ PopupBox::handle_send_geologist() {
   MapPos pos = interface->get_map_cursor_pos();
   Flag *flag = interface->get_game()->get_flag_at_pos(pos);
 
-  if (!interface->get_game()->send_geologist(flag)) {
+  if (!interface->get_actions().send_geologist(flag->get_index())) {
     play_sound(Audio::TypeSfxNotAccepted);
   } else {
     play_sound(Audio::TypeSfxAccepted);
@@ -3037,7 +3043,7 @@ PopupBox::handle_send_geologist() {
 
 void
 PopupBox::sett_8_train(int number) {
-  int r = interface->get_player()->promote_serfs_to_knights(number);
+  int r = interface->get_actions().promote_serfs_to_knights(number);
 
   if (r == 0) {
     play_sound(Audio::TypeSfxNotAccepted);
@@ -3048,18 +3054,24 @@ PopupBox::sett_8_train(int number) {
 
 void
 PopupBox::set_inventory_resource_mode(int mode) {
-  Building *building = interface->get_game()->get_building(
-                                           interface->get_player()->temp_index);
+  Building* building = interface->get_game()->get_building(
+      interface->get_selected_object());
   Inventory *inventory = building->get_inventory();
-  interface->get_game()->set_inventory_resource_mode(inventory, mode);
+  interface->get_actions().set_inventory_resource_mode(
+      inventory->get_index(), mode == 0   ? Inventory::ModeIn
+                              : mode == 1 ? Inventory::ModeStop
+                                          : Inventory::ModeOut);
 }
 
 void
 PopupBox::set_inventory_serf_mode(int mode) {
-  Building *building = interface->get_game()->get_building(
-                                           interface->get_player()->temp_index);
+  Building* building = interface->get_game()->get_building(
+      interface->get_selected_object());
   Inventory *inventory = building->get_inventory();
-  interface->get_game()->set_inventory_serf_mode(inventory, mode);
+  interface->get_actions().set_inventory_serf_mode(
+      inventory->get_index(), mode == 0   ? Inventory::ModeIn
+                              : mode == 1 ? Inventory::ModeStop
+                                          : Inventory::ModeOut);
 }
 
 void
@@ -3268,17 +3280,16 @@ PopupBox::handle_action(int action, int x_, int /*y_*/) {
     break;
   }
   case ACTION_ATTACKING_KNIGHTS_DEC:
-    player->knights_attacking = std::max(player->knights_attacking-1, 0);
+    interface->change_attacking_knights(-1);
     break;
   case ACTION_ATTACKING_KNIGHTS_INC:
-    player->knights_attacking = std::min(player->knights_attacking + 1,
-                                std::min(player->total_attacking_knights, 100));
+    interface->change_attacking_knights(1);
     break;
   case ACTION_START_ATTACK:
-    if (player->knights_attacking > 0) {
-      if (player->attacking_building_count > 0) {
+    if (interface->get_attacking_knights() > 0) {
+      if (interface->get_attack_options().building_count > 0) {
         play_sound(Audio::TypeSfxAccepted);
-        player->start_attack();
+        interface->start_attack();
       }
       interface->close_popup();
     } else {
@@ -3312,159 +3323,182 @@ PopupBox::handle_action(int action, int x_, int /*y_*/) {
     break;
   case ACTION_SETT_1_ADJUST_STONEMINE:
     interface->open_popup(TypeSett1);
-    player->set_food_stonemine(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::FoodStonemine,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_1_ADJUST_COALMINE:
     interface->open_popup(TypeSett1);
-    player->set_food_coalmine(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::FoodCoalmine,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_1_ADJUST_IRONMINE:
     interface->open_popup(TypeSett1);
-    player->set_food_ironmine(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::FoodIronmine,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_1_ADJUST_GOLDMINE:
     interface->open_popup(TypeSett1);
-    player->set_food_goldmine(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::FoodGoldmine,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_2_ADJUST_CONSTRUCTION:
     interface->open_popup(TypeSett2);
-    player->set_planks_construction(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::PlanksConstruction,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_2_ADJUST_BOATBUILDER:
     interface->open_popup(TypeSett2);
-    player->set_planks_boatbuilder(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::PlanksBoatbuilder,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_2_ADJUST_TOOLMAKER_PLANKS:
     interface->open_popup(TypeSett2);
-    player->set_planks_toolmaker(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::PlanksToolmaker,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_2_ADJUST_TOOLMAKER_STEEL:
     interface->open_popup(TypeSett2);
-    player->set_steel_toolmaker(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::SteelToolmaker,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_2_ADJUST_WEAPONSMITH:
     interface->open_popup(TypeSett2);
-    player->set_steel_weaponsmith(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::SteelWeaponsmith,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_3_ADJUST_STEELSMELTER:
     interface->open_popup(TypeSett3);
-    player->set_coal_steelsmelter(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::CoalSteelsmelter,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_3_ADJUST_GOLDSMELTER:
     interface->open_popup(TypeSett3);
-    player->set_coal_goldsmelter(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::CoalGoldsmelter,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_3_ADJUST_WEAPONSMITH:
     interface->open_popup(TypeSett3);
-    player->set_coal_weaponsmith(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::CoalWeaponsmith,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_3_ADJUST_PIGFARM:
     interface->open_popup(TypeSett3);
-    player->set_wheat_pigfarm(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::WheatPigfarm,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_3_ADJUST_MILL:
     interface->open_popup(TypeSett3);
-    player->set_wheat_mill(gui_get_slider_click_value(x_));
+    interface->get_actions().set_priority(PlayerActions::WheatMill,
+                                          gui_get_slider_click_value(x_));
     break;
   case ACTION_KNIGHT_LEVEL_CLOSEST_MIN_DEC:
-    player->change_knight_occupation(3, 0, -1);
+    interface->get_actions().change_knight_occupation(3, 0, -1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_CLOSEST_MIN_INC:
-    player->change_knight_occupation(3, 0, 1);
+    interface->get_actions().change_knight_occupation(3, 0, 1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_CLOSEST_MAX_DEC:
-    player->change_knight_occupation(3, 1, -1);
+    interface->get_actions().change_knight_occupation(3, 1, -1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_CLOSEST_MAX_INC:
-    player->change_knight_occupation(3, 1, 1);
+    interface->get_actions().change_knight_occupation(3, 1, 1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_CLOSE_MIN_DEC:
-    player->change_knight_occupation(2, 0, -1);
+    interface->get_actions().change_knight_occupation(2, 0, -1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_CLOSE_MIN_INC:
-    player->change_knight_occupation(2, 0, 1);
+    interface->get_actions().change_knight_occupation(2, 0, 1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_CLOSE_MAX_DEC:
-    player->change_knight_occupation(2, 1, -1);
+    interface->get_actions().change_knight_occupation(2, 1, -1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_CLOSE_MAX_INC:
-    player->change_knight_occupation(2, 1, 1);
+    interface->get_actions().change_knight_occupation(2, 1, 1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_FAR_MIN_DEC:
-    player->change_knight_occupation(1, 0, -1);
+    interface->get_actions().change_knight_occupation(1, 0, -1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_FAR_MIN_INC:
-    player->change_knight_occupation(1, 0, 1);
+    interface->get_actions().change_knight_occupation(1, 0, 1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_FAR_MAX_DEC:
-    player->change_knight_occupation(1, 1, -1);
+    interface->get_actions().change_knight_occupation(1, 1, -1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_FAR_MAX_INC:
-    player->change_knight_occupation(1, 1, 1);
+    interface->get_actions().change_knight_occupation(1, 1, 1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_FARTHEST_MIN_DEC:
-    player->change_knight_occupation(0, 0, -1);
+    interface->get_actions().change_knight_occupation(0, 0, -1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_FARTHEST_MIN_INC:
-    player->change_knight_occupation(0, 0, 1);
+    interface->get_actions().change_knight_occupation(0, 0, 1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_FARTHEST_MAX_DEC:
-    player->change_knight_occupation(0, 1, -1);
+    interface->get_actions().change_knight_occupation(0, 1, -1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_KNIGHT_LEVEL_FARTHEST_MAX_INC:
-    player->change_knight_occupation(0, 1, 1);
+    interface->get_actions().change_knight_occupation(0, 1, 1);
     interface->open_popup(TypeKnightLevel);
     break;
   case ACTION_SETT_4_ADJUST_SHOVEL:
     interface->open_popup(TypeSett4);
-    player->set_tool_prio(0, gui_get_slider_click_value(x_));
+    interface->get_actions().set_tool_priority(0,
+                                               gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_4_ADJUST_HAMMER:
     interface->open_popup(TypeSett4);
-    player->set_tool_prio(1, gui_get_slider_click_value(x_));
+    interface->get_actions().set_tool_priority(1,
+                                               gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_4_ADJUST_AXE:
     interface->open_popup(TypeSett4);
-    player->set_tool_prio(5, gui_get_slider_click_value(x_));
+    interface->get_actions().set_tool_priority(5,
+                                               gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_4_ADJUST_SAW:
     interface->open_popup(TypeSett4);
-    player->set_tool_prio(6, gui_get_slider_click_value(x_));
+    interface->get_actions().set_tool_priority(6,
+                                               gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_4_ADJUST_SCYTHE:
     interface->open_popup(TypeSett4);
-    player->set_tool_prio(4, gui_get_slider_click_value(x_));
+    interface->get_actions().set_tool_priority(4,
+                                               gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_4_ADJUST_PICK:
     interface->open_popup(TypeSett4);
-    player->set_tool_prio(7, gui_get_slider_click_value(x_));
+    interface->get_actions().set_tool_priority(7,
+                                               gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_4_ADJUST_PINCER:
     interface->open_popup(TypeSett4);
-    player->set_tool_prio(8, gui_get_slider_click_value(x_));
+    interface->get_actions().set_tool_priority(8,
+                                               gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_4_ADJUST_CLEAVER:
     interface->open_popup(TypeSett4);
-    player->set_tool_prio(3, gui_get_slider_click_value(x_));
+    interface->get_actions().set_tool_priority(3,
+                                               gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_4_ADJUST_ROD:
     interface->open_popup(TypeSett4);
-    player->set_tool_prio(2, gui_get_slider_click_value(x_));
+    interface->get_actions().set_tool_priority(2,
+                                               gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_5_6_ITEM_1:
   case ACTION_SETT_5_6_ITEM_2:
@@ -3529,7 +3563,7 @@ PopupBox::handle_action(int action, int x_, int /*y_*/) {
     break;
     /* TODO */
   case ACTION_SETT_8_CYCLE:
-    player->cycle_knights();
+    interface->get_actions().cycle_knights();
     play_sound(Audio::TypeSfxAccepted);
     break;
   case ACTION_CLOSE_OPTIONS:
@@ -3546,20 +3580,22 @@ PopupBox::handle_action(int action, int x_, int /*y_*/) {
     break;
   case ACTION_DEFAULT_SETT_1:
     interface->open_popup(TypeSett1);
-    player->reset_food_priority();
+    interface->get_actions().reset_priorities(PlayerActions::FoodPriorities);
     break;
   case ACTION_DEFAULT_SETT_2:
     interface->open_popup(TypeSett2);
-    player->reset_planks_priority();
-    player->reset_steel_priority();
+    interface->get_actions().reset_priorities(PlayerActions::PlanksPriorities);
+    interface->get_actions().reset_priorities(PlayerActions::SteelPriorities);
     break;
   case ACTION_DEFAULT_SETT_5_6:
     switch (box) {
       case TypeSett5:
-        player->reset_flag_priority();
+        interface->get_actions().reset_priorities(
+            PlayerActions::FlagPriorities);
         break;
       case TypeSett6:
-        player->reset_inventory_priority();
+        interface->get_actions().reset_priorities(
+            PlayerActions::InventoryPriorities);
         break;
       default:
         NOT_REACHED();
@@ -3583,11 +3619,10 @@ PopupBox::handle_action(int action, int x_, int /*y_*/) {
     break;
   case ACTION_UNKNOWN_TP_INFO_FLAG: {
     /* Road merge button: lead the roads around the flag through it. */
-    Flag *flag =
-           interface->get_game()->get_flag(interface->get_player()->temp_index);
-    if ((flag != nullptr) &&
-        interface->get_game()->pull_roads_through_flag(flag->get_position(),
-                                                    interface->get_player())) {
+    Flag* flag = interface->get_game()->get_flag(
+        interface->get_selected_object());
+    if ((flag != nullptr) && interface->get_actions().pull_roads_through_flag(
+                                 flag->get_position())) {
       play_sound(Audio::TypeSfxAccepted);
     } else {
       play_sound(Audio::TypeSfxNotAccepted);
@@ -3619,7 +3654,8 @@ PopupBox::handle_action(int action, int x_, int /*y_*/) {
     set_box(TypeSett6);
     break;
   case ACTION_SETT_8_ADJUST_RATE:
-    player->set_serf_to_knight_rate(gui_get_slider_click_value(x_));
+    interface->get_actions().set_serf_to_knight_rate(
+        gui_get_slider_click_value(x_));
     break;
   case ACTION_SETT_8_TRAIN_1:
     sett_8_train(1);
@@ -3635,34 +3671,28 @@ PopupBox::handle_action(int action, int x_, int /*y_*/) {
     break;
   case ACTION_DEFAULT_SETT_3:
     interface->open_popup(TypeSett3);
-    player->reset_coal_priority();
-    player->reset_wheat_priority();
+    interface->get_actions().reset_priorities(PlayerActions::CoalPriorities);
+    interface->get_actions().reset_priorities(PlayerActions::WheatPriorities);
     break;
   case ACTION_SETT_8_SET_COMBAT_MODE_WEAK:
-    player->drop_send_strongest();
+    interface->get_actions().set_send_strongest(false);
     play_sound(Audio::TypeSfxAccepted);
     break;
   case ACTION_SETT_8_SET_COMBAT_MODE_STRONG:
-    player->set_send_strongest();
+    interface->get_actions().set_send_strongest(true);
     play_sound(Audio::TypeSfxAccepted);
     break;
   case ACTION_ATTACKING_SELECT_ALL_1:
-    player->knights_attacking = player->attacking_knights[0];
+    interface->select_attacking_knights(0);
     break;
   case ACTION_ATTACKING_SELECT_ALL_2:
-    player->knights_attacking = player->attacking_knights[0]
-                                + player->attacking_knights[1];
+    interface->select_attacking_knights(1);
     break;
   case ACTION_ATTACKING_SELECT_ALL_3:
-    player->knights_attacking = player->attacking_knights[0]
-                                + player->attacking_knights[1]
-                                + player->attacking_knights[2];
+    interface->select_attacking_knights(2);
     break;
   case ACTION_ATTACKING_SELECT_ALL_4:
-    player->knights_attacking = player->attacking_knights[0]
-                                + player->attacking_knights[1]
-                                + player->attacking_knights[2]
-                                + player->attacking_knights[3];
+    interface->select_attacking_knights(3);
     break;
   case ACTION_MINIMAP_BLD_1:
   case ACTION_MINIMAP_BLD_2:
@@ -3706,7 +3736,7 @@ PopupBox::handle_action(int action, int x_, int /*y_*/) {
     break;
   case ACTION_DEFAULT_SETT_4:
     interface->open_popup(TypeSett4);
-    player->reset_tool_priority();
+    interface->get_actions().reset_priorities(PlayerActions::ToolPriorities);
     break;
   case ACTION_SHOW_PLAYER_FACES:
     set_box(TypePlayerFaces);
@@ -3718,10 +3748,10 @@ PopupBox::handle_action(int action, int x_, int /*y_*/) {
     break;
     /* TODO */
   case ACTION_SETT_8_CASTLE_DEF_DEC:
-    player->decrease_castle_knights_wanted();
+    interface->get_actions().change_castle_knights_wanted(-1);
     break;
   case ACTION_SETT_8_CASTLE_DEF_INC:
-    player->increase_castle_knights_wanted();
+    interface->get_actions().change_castle_knights_wanted(1);
     break;
   case ACTION_OPTIONS_MUSIC: {
     Audio &audio = Audio::get_instance();

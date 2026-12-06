@@ -183,10 +183,6 @@ Building::increase_mining(int res) {
   if (progress == 0x8000) {
     /* Handle empty mine. */
     Player *player = game->get_player(owner);
-    if (player->is_ai()) {
-      /* TODO Burn building. */
-    }
-
     player->add_notification(Message::TypeMineEmpty, pos, type - TypeStoneMine);
   }
 
@@ -541,7 +537,7 @@ Building::update_military_flag_state() {
   }
 }
 
-void
+Building::UpdateResult
 Building::update(unsigned int tick) {
   if (burning) {
     uint16_t delta = tick - u.tick;
@@ -552,8 +548,9 @@ Building::update(unsigned int tick) {
       game->building_burned_down(this);
     }
   } else {
-    update();
+    return update();
   }
+  return UpdateResult::Complete;
 }
 
 void
@@ -668,7 +665,7 @@ Building::request_serf_if_needed() {
   }
 }
 
-void
+Building::UpdateResult
 Building::update() {
   if (!constructing) {
     request_serf_if_needed();
@@ -734,7 +731,7 @@ Building::update() {
       case TypeStock:
         if (!is_active()) {
           Inventory *inv = game->create_inventory();
-          if (inv == NULL) return;
+          if (inv == NULL) return UpdateResult::Complete;
 
           inv->set_owner(get_owner());
           inv->set_building_index(get_index());
@@ -945,8 +942,7 @@ Building::update() {
       case TypeForester:
       case TypeHut:
       case TypeMill:
-        update_unfinished();
-        break;
+        return update_unfinished();
       case TypeStock:
       case TypeFarm:
       case TypeButcher:
@@ -959,17 +955,17 @@ Building::update() {
       case TypeTower:
       case TypeFortress:
       case TypeGoldSmelter:
-        update_unfinished_adv();
-        break;
+        return update_unfinished_adv();
       default:
         NOT_REACHED();
         break;
     }
   }
+  return UpdateResult::Complete;
 }
 
 /* Update unfinished building as part of the game progression. */
-void
+Building::UpdateResult
 Building::update_unfinished() {
   Player *player = game->get_player(get_owner());
 
@@ -982,30 +978,22 @@ Building::update_unfinished() {
     progress = 1;
     if (player->is_emergency_active() && !designated) {
       serf_request_failed = true;
-      return;
+      return UpdateResult::Complete;
     }
     serf_request_failed = !send_serf_to_building(Serf::TypeBuilder,
                                                  Resource::TypeHammer,
                                                  Resource::TypeNone);
   }
 
-  /* During a planks or stone emergency computer players demolish
-     construction sites at random, the less progress the more likely
-     (Amiga @0xc07a / 0xc10e). In the stone branch the original tests the
-     designated stonecutter the wrong way round (bne @0xc10c); not
-     reproduced. */
-  if ((player->is_out_of_planks() || player->is_out_of_stone()) &&
-      !designated && player->is_ai()) {
-    int rolls = (player->is_out_of_planks() ? 1 : 0) +
-                (player->is_out_of_stone() ? 1 : 0);
-    unsigned int limit = static_cast<uint16_t>(~progress) >> 5;
-    for (int i = 0; i < rolls; i++) {
-      if (game->random_int() < limit) {
-        game->demolish_building(pos, player);
-        return;
-      }
-    }
-  }
+  return UpdateResult::ConstructionReady;
+}
+
+/* Request construction materials after commands for this site are applied. */
+void
+Building::update_construction_requests() {
+  if (is_done() || is_burning()) return;
+  Player* player = game->get_player(get_owner());
+  bool designated = player->is_emergency_designated(get_index());
 
   /* Request planks */
   int total_planks = stock[0].requested + stock[0].available;
@@ -1032,15 +1020,14 @@ Building::update_unfinished() {
   }
 }
 
-void
+Building::UpdateResult
 Building::update_unfinished_adv() {
   if (progress > 0) {
-    update_unfinished();
-    return;
+    return update_unfinished();
   }
 
   if (holder || serf_requested) {
-    return;
+    return UpdateResult::Complete;
   }
 
   /* Check whether building needs leveling */
@@ -1057,8 +1044,7 @@ Building::update_unfinished_adv() {
   if (!need_leveling) {
     /* Already at the correct level, don't send digger */
     progress = 1;
-    update_unfinished();
-    return;
+    return update_unfinished();
   }
 
   /* Request digger; during an emergency only for the lumberjack,
@@ -1068,12 +1054,13 @@ Building::update_unfinished_adv() {
     if (player->is_emergency_active() && type != TypeLumberjack &&
         type != TypeStonecutter && type != TypeSawmill) {
       serf_request_failed = true;
-      return;
+      return UpdateResult::Complete;
     }
     serf_request_failed = !send_serf_to_building(Serf::TypeDigger,
                                                  Resource::TypeShovel,
                                                  Resource::TypeNone);
   }
+  return UpdateResult::Complete;
 }
 
 /* Dispatch serf to building. */

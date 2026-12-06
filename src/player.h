@@ -28,7 +28,6 @@
 #include "src/map.h"
 #include "src/serf.h"
 #include "src/objects.h"
-#include "src/ai.h"
 
 class Serf;
 class Inventory;
@@ -78,10 +77,19 @@ class PosTimer {
 };
 typedef std::vector<PosTimer> PosTimers;
 
+/* A read-only attack preview. No shared selection state is modified. */
+struct AttackOptions {
+  unsigned int target = 0;
+  int buildings[64]{};
+  int building_count = 0;
+  int knights[4]{};
+  int total_knights = 0;
+};
+
 /* Player object. Holds the game state of a player. */
 class Player : public GameObject {
-  /* The computer player reads the fields as the original does. */
-  friend class AI;
+  /* Shared commands update simulation state for both input sources. */
+  friend class PlayerActions;
  public:
   typedef struct Color {
     unsigned char red;
@@ -108,15 +116,10 @@ class Player : public GameObject {
   bool knight_level_reduced;   /* 4: knights taken out while cycling */
   bool knight_cycling_second;  /* 5: second phase of the cycling */
   bool in_game;                /* 6: takes turns in the game */
-  bool computer;               /* 7: a computer player */
 
-  /* What the player may build at the cursor of the AI (packed as "build"
-     in the saves). */
-  bool no_military;      /* 0: no military building there */
-  bool no_flag;          /* 1: no flag there */
+  /* Castle state (packed as "build" in the saves). */
   bool serfs_spawning;   /* 2: new serfs are spawned in the castle */
   bool castle_standing;  /* 3: the castle stands */
-  bool water_roads;      /* 4: the AI builds roads on water */
   int completed_building_count[24];
   int incomplete_building_count[24];
   int inventory_prio[26];
@@ -125,7 +128,7 @@ class Player : public GameObject {
   Messages messages;
   PosTimers timers;
 
-  int building;
+  int building;   /* index of the castle */
   int castle_inventory;
 
   /* Emergency program (Amiga player_update_emergency_program @0xb23c,
@@ -144,8 +147,6 @@ class Player : public GameObject {
   unsigned int sawmill_index;
   unsigned int stonecutter_index;
 
-  /* Computer player (Amiga ptr+0xfc..0x1013). */
-  PlayerAI ai;
   int cont_search_after_non_optimal_find;
   int knights_to_spawn;
   unsigned int total_land_area;
@@ -157,10 +158,6 @@ class Player : public GameObject {
   size_t reproduction_reset;
   int serf_to_knight_rate;
   uint16_t serf_to_knight_counter; /* Overflow is important */
-  int analysis_goldore;
-  int analysis_ironore;
-  int analysis_coal;
-  int analysis_stone;
 
   int food_stonemine; /* Food delivery priority of food for mines. */
   int food_coalmine;
@@ -182,7 +179,6 @@ class Player : public GameObject {
   int castle_score;
   int send_generic_delay;
   unsigned int initial_supplies;
-  int serf_index;
   int knight_cycle_counter;
   int send_knight_delay;
   int military_max_gold;
@@ -191,14 +187,6 @@ class Player : public GameObject {
   int gold_deposited;
   int castle_knights_wanted;
   int castle_knights;
-  int ai_value_0;
-  int ai_value_1;
-  int ai_value_2;
-  int ai_value_3;
-  int ai_value_4;
-  int ai_value_5;
-  size_t ai_intelligence;
-
   int player_stat_history[16][112];
   int resource_count_history[26][120];
 
@@ -209,13 +197,11 @@ class Player : public GameObject {
   int attacking_building_count;
   int attacking_knights[4];
   int total_attacking_knights;
-  unsigned int temp_index;
 
  public:
   Player(Game *game, unsigned int index);
 
-  void init(unsigned int intelligence, unsigned int supplies,
-            unsigned int reproduction);
+  void init(unsigned int supplies, unsigned int reproduction);
   void init_view(Color color, unsigned int face);
   void init_passive(Color color);
 
@@ -224,9 +210,6 @@ class Player : public GameObject {
 
   /* Whether player has built the initial castle. */
   bool has_castle() const { return castle; }
-  /* Chance of an AI step per scheduler slot, out of 0x10000. */
-  unsigned int get_ai_intelligence() const {
-    return static_cast<unsigned int>(ai_intelligence); }
   /* Whether the strongest knight should be sent to fight. */
   bool send_strongest() const { return strongest; }
   void drop_send_strongest() { strongest = false; }
@@ -245,8 +228,16 @@ class Player : public GameObject {
   /* Only the players in the game take turns; tutorial 6's enemy does not
      (Amiga player flag bit 6). */
   bool is_in_game() const { return in_game; }
-  bool is_ai() const { return computer; }
 
+  int get_knight_cycle_counter() const { return knight_cycle_counter; }
+  unsigned int get_extra_planks() const { return extra_planks; }
+  unsigned int get_extra_stone() const { return extra_stone; }
+  unsigned int get_lumberjack_index() const { return lumberjack_index; }
+  unsigned int get_sawmill_index() const { return sawmill_index; }
+  unsigned int get_stonecutter_index() const { return stonecutter_index; }
+  bool is_emergency_lumberjack_ready() const { return emergency_lumberjack; }
+  bool is_emergency_sawmill_ready() const { return emergency_sawmill; }
+  bool is_emergency_stone_ready() const { return emergency_stone; }
   bool is_emergency_active() const { return emergency_active; }
   bool is_out_of_planks() const { return out_of_planks; }
   bool is_out_of_stone() const { return out_of_stone; }
@@ -262,10 +253,8 @@ class Player : public GameObject {
 
   /* Whether player is prohibited from building military
    buildings at current position. */
-  bool allow_military() const { return !no_military; }
   /* Whether player is prohibited from building flag at
    current position. */
-  bool allow_flag() const { return !no_flag; }
   /* Whether player can spawn new serfs. */
   bool can_spawn() const { return serfs_spawning; }
 
@@ -299,6 +288,12 @@ class Player : public GameObject {
 
   int get_knight_occupation(size_t threat_level) const {
     return knight_occupation[threat_level]; }
+  int get_max_knight_occupation(size_t threat_level) const {
+    return knight_occupation[threat_level] >> 4;
+  }
+  void set_knight_occupation(size_t threat_level, int minimum, int maximum) {
+    knight_occupation[threat_level] = (maximum << 4) | minimum;
+  }
   void change_knight_occupation(int index, int adjust_max, int delta);
   void set_knight_occupation(size_t threat_level, int value) {
     knight_occupation[threat_level] = value; }
@@ -312,6 +307,7 @@ class Player : public GameObject {
   int get_gold_deposited() const { return gold_deposited; }
 
   int promote_serfs_to_knights(int number);
+  AttackOptions query_attack(MapPos pos) const;
   int knights_available_for_attack(MapPos pos);
   void start_attack();
   void cycle_knights();
@@ -417,9 +413,9 @@ class Player : public GameObject {
   void create_initial_castle_serfs(Building *castle);
   bool spawn_serf(Serf **serf, Inventory **inventory, bool want_knight);
 
-  void init_ai_values(size_t face);
 
-  int available_knights_at_pos(MapPos pos, int index, int dist);
+  int available_knights_at_pos(MapPos pos, int index, int dist,
+                               AttackOptions& options) const;
 };
 
 #endif  // SRC_PLAYER_H_

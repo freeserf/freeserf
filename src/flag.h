@@ -45,8 +45,6 @@ class SaveReaderText;
 class SaveWriterText;
 
 class Flag : public GameObject {
-  /* The computer player reads the fields as the original does. */
-  friend class AI;
   /* The consistency check after loading reads them too. */
   friend class IntegrityCheck;
  protected:
@@ -230,6 +228,7 @@ class Flag : public GameObject {
 
   void set_search_dir(Direction dir) { search_dir = dir; }
   Direction get_search_dir() const { return search_dir; }
+  int get_search_id() const { return search_num; }
   void clear_search_id() { search_num = 0; }
 
   bool can_demolish() const;
@@ -262,6 +261,7 @@ class FlagSearch {
 
   int get_id() { return id; }
   void add_source(Flag *flag);
+  bool mark_inventory_connections(Flag* source);
   bool execute(flag_search_func *callback,
                bool land, bool transporter, void *data);
 

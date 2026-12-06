@@ -47,7 +47,11 @@ target_check_style(tools)
 
 # Game library
 
-set(GAME_SOURCES ai.cc
+set(GAME_SOURCES ai-controller.cc
+                 player-controller.cc
+                 player-actions.cc
+                 human-controller.cc
+                 ai.cc
                  ai-core.cc
                  ai-manage.cc
                  ai-rate.cc
@@ -67,13 +71,12 @@ set(GAME_SOURCES ai.cc
                  serf.cc
                  game-manager.cc)
 
-set(GAME_HEADERS ai.h
-                 ai-core.h
+set(GAME_HEADERS ai-controller.h
+                 player-controller.h
+                 human-controller.h
+                 player-actions.h
+                 ai.h
                  ai-internal.h
-                 ai-manage.h
-                 ai-rate.h
-                 ai-road.h
-                 ai-want.h
                  building.h
                  flag.h
                  game.h
@@ -90,7 +93,6 @@ set(GAME_HEADERS ai.h
                  savegame.h
                  serf.h
                  game-manager.h)
-
 add_library(game STATIC ${GAME_SOURCES} ${GAME_HEADERS})
 target_check_style(game)
 

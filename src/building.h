@@ -36,8 +36,6 @@ class SaveReaderText;
 class SaveWriterText;
 
 class Building : public GameObject {
-  /* The computer player reads the fields as the original does. */
-  friend class AI;
   /* The consistency check after loading reads them too. */
   friend class IntegrityCheck;
  public:
@@ -261,7 +259,11 @@ class Building : public GameObject {
   void update_military_flag_state();
   void set_threat_level(int level) { threat_level = level; }
 
-  void update(unsigned int tick);
+  enum class UpdateResult { Complete, ConstructionReady };
+  /* ConstructionReady defers material requests until commands for this
+     construction site have been processed by the game. */
+  UpdateResult update(unsigned int tick);
+  void update_construction_requests();
 
   friend SaveReaderBinary&
     operator >> (SaveReaderBinary &reader, Building &building);
@@ -271,9 +273,9 @@ class Building : public GameObject {
     operator << (SaveWriterText &writer, Building &building);
 
  private:
-  void update();
-  void update_unfinished();
-  void update_unfinished_adv();
+  UpdateResult update();
+  UpdateResult update_unfinished();
+  UpdateResult update_unfinished_adv();
   void update_castle();
   void update_military();
 

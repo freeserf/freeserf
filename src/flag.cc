@@ -1302,3 +1302,51 @@ operator << (SaveWriterText &writer, Flag &flag) {
 
   return writer;
 }
+
+bool
+FlagSearch::mark_inventory_connections(Flag* source) {
+  int sel = 0;
+  int count = 1;
+  Flag* flag_queue[2][1024];
+  flag_queue[0][0] = source;
+
+  int layers = 2;
+  Direction layer_dir = DirectionRight; /* 0 */
+  int found = 0;
+  int connected = 0;
+
+  while (1) {
+    Flag** in = flag_queue[sel];
+    Flag** out = flag_queue[!sel];
+    int out_count = 0;
+
+    for (int i = 0; i < count; i++) {
+      Flag* f = in[i];
+      f->search_dir = layer_dir;
+      for (int d = DirectionUp; d >= DirectionRight; d--) {
+        if (!BIT_TEST(f->land_paths(), d)) continue;
+        Flag* other = f->other_endpoint.f[d];
+        if (other->search_num == id) continue;
+        if (other->has_inventory()) found = 1;
+        other->search_num = id;
+        out[out_count++] = other;
+      }
+      if (out_count > 994) break;
+    }
+
+    sel = !sel;
+    layers -= 1;
+    if (layers < 0) {
+      layer_dir = DirectionNone;
+      if (found) {
+        connected = 1;
+        break;
+      }
+    }
+
+    count = out_count;
+    if (count == 0) break;
+  }
+
+  return connected != 0;
+}
