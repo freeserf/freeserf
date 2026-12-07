@@ -46,6 +46,8 @@ class EventLoopSDL : public EventLoop {
   int drag_button;
   int drag_x;
   int drag_y;
+  bool drag_started;
+  bool suppress_clicks_until_release;
   Uint32 buttons_down;
   bool special_click_pending;
   SpecialClickMode special_click_mode;
