@@ -2,7 +2,12 @@ cmake_minimum_required(VERSION 3.14 FATAL_ERROR)
 
 find_package(Threads REQUIRED)
 
-cmake_policy(SET CMP0135 NEW)
+if(POLICY CMP0114)
+  cmake_policy(SET CMP0114 NEW)
+endif()
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
 include(ExternalProject)
 ExternalProject_Add(googletest
                     URL https://github.com/google/googletest/archive/release-1.12.1.tar.gz

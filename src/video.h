@@ -90,6 +90,9 @@ class Video {
 
   virtual void swap_buffers() = 0;
 
+  /* The icon of the window, pixels as for set_cursor(). */
+  virtual void set_icon(void * /*data*/, unsigned int /*width*/,
+                        unsigned int /*height*/) {}
   virtual void set_cursor(void *data, unsigned int width,
                           unsigned int height) = 0;
 

@@ -107,6 +107,7 @@ class VideoSDL : public Video {
 
   virtual void swap_buffers();
 
+  virtual void set_icon(void *data, unsigned int width, unsigned int height);
   virtual void set_cursor(void *data, unsigned int width, unsigned int height);
 
   virtual float get_zoom_factor() { return zoom_factor; }

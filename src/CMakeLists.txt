@@ -241,7 +241,27 @@ set(OTHER_HEADERS pathfinder.h
 
 set(FREESERF_SOURCES freeserf.cc ${OTHER_SOURCES})
 set(FREESERF_HEADERS freeserf.h ${OTHER_HEADERS})
+# The icon of the program: cmake/icon.png (as .icns in the bundle on
+# macOS, cmake/icon.ico in the resources of the program on Windows).
+if(APPLE)
+  include(CreateAppleIcon)
+  CreateAppleIcon("${PROJECT_SOURCE_DIR}/cmake/icon.png"
+                  "${PROJECT_SOURCE_DIR}/cmake/icon-macos.png" FreeSerf
+                  "${CMAKE_CURRENT_BINARY_DIR}/AppIcon" APPLE_ICON_FILES)
+  set_source_files_properties(${APPLE_ICON_FILES} PROPERTIES
+                              MACOSX_PACKAGE_LOCATION Resources)
+  list(APPEND FREESERF_SOURCES ${APPLE_ICON_FILES})
+elseif(WIN32)
+  configure_file("${PROJECT_SOURCE_DIR}/cmake/freeserf.rc.in"
+                 "${CMAKE_CURRENT_BINARY_DIR}/freeserf.rc" @ONLY)
+  list(APPEND FREESERF_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/freeserf.rc")
+endif()
+
 add_executable(FreeSerf MACOSX_BUNDLE WIN32 ${FREESERF_SOURCES} ${FREESERF_HEADERS})
+if(APPLE)
+  set_target_properties(FreeSerf PROPERTIES
+                        MACOSX_BUNDLE_ICON_FILE "${APPLE_ICON_FILE}")
+endif()
 target_check_style(FreeSerf)
 
 target_link_libraries(FreeSerf game platform data tools)
@@ -403,6 +423,8 @@ if(WIN32)
 elseif(APPLE)
   set(CPACK_GENERATOR "DragNDrop")
   set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}")
+  # The icon of the disk image when it is opened.
+  set(CPACK_PACKAGE_ICON "${CMAKE_CURRENT_BINARY_DIR}/AppIcon/FreeSerf.icns")
 else()
   set(CPACK_SOURCE_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}")
 endif()

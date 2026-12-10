@@ -134,6 +134,18 @@ Graphics::Graphics()
 
   set_cursor_from_data();
 
+#ifndef __APPLE__
+  /* The icon of the window (resources/icon.png, also the icon of the
+     program). On macOS the icon of the bundle is used: the icon of the
+     window would replace it in the Dock without its standard shape. */
+  PSpriteFile icon = std::make_shared<SpriteFile>();
+  if (icon->load_resource("icon.png")) {
+    video->set_icon(icon->get_data(),
+                    static_cast<unsigned int>(icon->get_width()),
+                    static_cast<unsigned int>(icon->get_height()));
+  }
+#endif
+
   font.reset(new Font());
   if (!font->load_resource("settlers.ttf")) {
     Log::Warn["graphics"] << "Failed to load the font settlers.ttf, the "
