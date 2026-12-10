@@ -161,3 +161,9 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/intro-data")
 target_compile_definitions(test_intro PRIVATE
   FREESERF_INTRO_TEST_DIR="${CMAKE_CURRENT_BINARY_DIR}/intro-data")
 gtest_add_tests(TARGET test_intro TEST_LIST intro_tests)
+
+add_executable(test_ownership test_ownership.cc)
+target_check_style(test_ownership)
+set_property(TARGET test_ownership PROPERTY FOLDER "Tests")
+target_link_libraries(test_ownership game tools gtest gtest_main ${CMAKE_THREAD_LIBS_INIT})
+gtest_add_tests(TARGET test_ownership TEST_LIST ownership_tests)

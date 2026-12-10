@@ -1197,59 +1197,83 @@ static const Direction corner_path[] = {
   DirectionUp, DirectionLeft, DirectionUpLeft
 };
 
-/* Whether a road passes the flag at pos around a corner, so that it can
-   be led through the flag (the road merge button of the transport info
-   box, as in the original game). */
+/* A road may be pulled through a flag only when both of its endpoints
+   belong to the flag's owner. Land ownership alone is insufficient after
+   a military building has been captured. Trace without fill_path_serf_info,
+   which wakes idle transporters and changes their state. */
 bool
-Game::flag_has_road_corner(MapPos pos) const {
-  if (!map->has_flag(pos)) {
-    return false;
-  }
+Game::can_pull_road_corner(MapPos pos, Direction dir) const {
+  Direction next = turn_direction(dir, 1);
+  if (map->has_path(pos, dir) || map->has_path(pos, next)) return false;
 
-  for (Direction d : cycle_directions_cw()) {
-    Direction next = turn_direction(d, 1);
-    if (map->has_path(pos, d) || map->has_path(pos, next)) {
+  MapPos road_pos = map->move(pos, corner_neighbour[dir]);
+  Direction road_dir = corner_path[dir];
+  if (!map->has_path(road_pos, road_dir)) return false;
+
+  unsigned int owner = flags[map->get_obj_index(pos)]->get_owner();
+  for (size_t steps = 0; steps < map->geom().tile_count(); steps++) {
+    if (map->has_flag(road_pos)) {
+      const Flag *end = flags[map->get_obj_index(road_pos)];
+      const Flag *other = end->has_path(road_dir) ?
+                          end->get_other_end_flag(road_dir) : nullptr;
+      return end->get_owner() == owner && other != nullptr &&
+             other->get_owner() == owner;
+    }
+
+    road_pos = map->move(road_pos, road_dir);
+    Direction incoming = reverse_direction(road_dir);
+    if (map->has_flag(road_pos)) {
+      road_dir = incoming;
       continue;
     }
-    if (map->has_path(map->move(pos, corner_neighbour[d]), corner_path[d])) {
-      return true;
-    }
-  }
 
+    // Non-flag road tiles must have exactly one continuation.
+    road_dir = DirectionNone;
+    for (Direction candidate : cycle_directions_cw()) {
+      if (candidate == incoming || !map->has_path(road_pos, candidate)) {
+        continue;
+      }
+      if (road_dir != DirectionNone) return false;
+      road_dir = candidate;
+    }
+    if (road_dir == DirectionNone) return false;
+  }
   return false;
 }
 
-/* Lead the roads passing the flag at pos around a corner through the
-   flag; roads that then start and end at this flag are removed. */
+/* Whether an owned road passes the flag at pos around a corner, so that
+   the road merge button can be offered for it. */
+bool
+Game::flag_has_road_corner(MapPos pos) const {
+  if (!map->has_flag(pos)) return false;
+  for (Direction dir : cycle_directions_cw()) {
+    if (can_pull_road_corner(pos, dir)) return true;
+  }
+  return false;
+}
+
+/* Lead friendly roads passing around a corner through the player's flag;
+   roads that then start and end at this flag are removed. */
 bool
 Game::pull_roads_through_flag(MapPos pos, Player *player) {
-  if (!map->has_flag(pos)) {
-    return false;
-  }
+  if (!map->has_flag(pos) || player == nullptr) return false;
+  Flag *flag = flags[map->get_obj_index(pos)];
+  if (flag->get_owner() != player->get_index()) return false;
 
   bool rerouted = false;
-  for (Direction d : cycle_directions_cw()) {
-    Direction next = turn_direction(d, 1);
-    if (map->has_path(pos, d) || map->has_path(pos, next)) {
-      continue;
-    }
-    if (map->has_path(map->move(pos, corner_neighbour[d]), corner_path[d])) {
-      reroute_path_corner(pos, d);
+  for (Direction dir : cycle_directions_cw()) {
+    if (can_pull_road_corner(pos, dir)) {
+      reroute_path_corner(pos, dir);
       rerouted = true;
     }
   }
+  if (!rerouted) return false;
 
-  if (!rerouted) {
-    return false;
-  }
-
-  Flag *flag = flags[map->get_obj_index(pos)];
-  for (Direction d : cycle_directions_ccw()) {
-    if (flag->has_path(d) && flag->get_other_end_flag(d) == flag) {
-      demolish_road(map->move(pos, d), player);
+  for (Direction dir : cycle_directions_ccw()) {
+    if (flag->has_path(dir) && flag->get_other_end_flag(dir) == flag) {
+      demolish_road(map->move(pos, dir), player);
     }
   }
-
   return true;
 }
 
