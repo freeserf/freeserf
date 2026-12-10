@@ -292,6 +292,7 @@ class Game {
   void build_flag_split_path(MapPos pos);
   void split_path_at_flag(MapPos pos, Direction path_1_dir,
                           Direction path_2_dir);
+  bool can_pull_road_corner(MapPos pos, Direction dir) const;
   void reroute_path_corner(MapPos pos, Direction dir);
   bool map_types_within(MapPos pos, Map::Terrain low, Map::Terrain high) const;
   void flag_remove_player_refs(Flag *flag);
