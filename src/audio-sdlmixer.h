@@ -54,7 +54,8 @@ class AudioSDL : public Audio, public Audio::VolumeController {
     virtual ~TrackSFX();
 
     virtual void play();
-    virtual void play_on_channel(int channel, float volume, float ratio);
+    virtual void play_on_channel(int channel, float volume, float ratio,
+                                 int loops = 0);
   };
 
   class PlayerSFX : public Audio::Player,
@@ -70,10 +71,11 @@ class AudioSDL : public Audio, public Audio::VolumeController {
     virtual Audio::PVolumeController get_volume_controller() {
       return shared_from_this();
     }
+    virtual Audio::PTrack load_track(PBuffer data);
+    virtual void stop();
 
    protected:
     virtual Audio::PTrack create_track(int track_id);
-    virtual void stop();
 
    public:
     virtual float get_volume();
@@ -111,10 +113,11 @@ class AudioSDL : public Audio, public Audio::VolumeController {
     }
     /* Play the current track again from the new data. */
     virtual void clear_cache();
+    virtual Audio::PTrack load_track(PBuffer data);
+    virtual void stop();
 
    protected:
     virtual Audio::PTrack create_track(int track_id);
-    virtual void stop();
 
    public:
     virtual float get_volume();

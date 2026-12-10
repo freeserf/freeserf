@@ -345,7 +345,11 @@ GameInitBox::handle_action(int action) {
       /* Closing deletes this box. */
       Interface *iface = interface;
       bool tutorial = (game_type == GameTutorial);
+      bool new_campaign = (game_type == GameMission && game_mission == 0);
       iface->close_game_init();
+      if (new_campaign) {
+        iface->open_intro();
+      }
       if (tutorial) {
         iface->open_popup(PopupBox::TypeTutorialOrders);
       }

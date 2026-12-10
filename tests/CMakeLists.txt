@@ -152,3 +152,12 @@ target_link_libraries(test_controllers game tools gtest gtest_main ${CMAKE_THREA
 target_compile_definitions(test_controllers PRIVATE
   FREESERF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 gtest_add_tests(TARGET test_controllers TEST_LIST controller_tests)
+
+add_executable(test_intro test_intro.cc)
+target_check_style(test_intro)
+set_property(TARGET test_intro PROPERTY FOLDER "Tests")
+target_link_libraries(test_intro data tools gtest gtest_main ${CMAKE_THREAD_LIBS_INIT})
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/intro-data")
+target_compile_definitions(test_intro PRIVATE
+  FREESERF_INTRO_TEST_DIR="${CMAKE_CURRENT_BINARY_DIR}/intro-data")
+gtest_add_tests(TARGET test_intro TEST_LIST intro_tests)

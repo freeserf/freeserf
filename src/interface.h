@@ -46,6 +46,7 @@ class Viewport;
 class PanelBar;
 class PopupBox;
 class GameInitBox;
+class Intro;
 class AdvancedBox;
 class NotificationBox;
 
@@ -101,6 +102,7 @@ class Interface : public GuiObject, public GameManager::Handler {
   PanelBar *panel;
   PopupBox *popup;
   GameInitBox *init_box;
+  Intro *intro;
   AdvancedBox *advanced_box;
   NotificationBox *notification_box;
 
@@ -237,6 +239,10 @@ class Interface : public GuiObject, public GameManager::Handler {
 
   void open_game_init();
   void close_game_init();
+  /* Intro before the first campaign mission; gameplay resumes afterwards.
+     False when no intro resources are available. */
+  bool open_intro();
+  void close_intro();
   /* Box of the advanced options; closing it closes the options too. */
   void open_advanced();
   void close_advanced();

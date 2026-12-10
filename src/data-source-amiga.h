@@ -22,6 +22,7 @@
 #ifndef SRC_DATA_SOURCE_AMIGA_H_
 #define SRC_DATA_SOURCE_AMIGA_H_
 
+#include <list>
 #include <string>
 #include <map>
 #include <array>
@@ -33,6 +34,7 @@
 
 class DataSourceAmiga : public DataSourceLegacy {
  protected:
+  std::list<std::string> intro_paths;
   class SpriteAmiga;
   typedef std::shared_ptr<SpriteAmiga> PSpriteAmiga;
   class SpriteAmiga : public SpriteBase {
@@ -53,8 +55,10 @@ class DataSourceAmiga : public DataSourceLegacy {
   };
 
  public:
-  explicit DataSourceAmiga(const std::string &path);
+  explicit DataSourceAmiga(const std::string &path,
+                           const std::list<std::string>& intro_paths = {});
   virtual ~DataSourceAmiga();
+  virtual Data::PIntro get_intro();
 
   virtual std::string get_name() const { return "Amiga"; }
   virtual unsigned int get_scale() const { return 1; }

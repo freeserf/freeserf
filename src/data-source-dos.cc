@@ -30,6 +30,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/intro-dos.h"
 #include "src/freeserf_endian.h"
 #include "src/log.h"
 #include "src/tpwm.h"
@@ -477,4 +478,13 @@ DataSourceDOS::get_dos_palette(size_t index) {
   }
 
   return reinterpret_cast<ColorDOS*>(data->get_data());
+}
+
+Data::PIntro
+DataSourceDOS::get_intro() {
+  size_t slash = path.find_last_of("/\\");
+  std::string directory =
+    slash == std::string::npos ? "." : path.substr(0, slash);
+  auto intro = std::make_shared<IntroDOS>();
+  return intro->load(directory) ? intro : nullptr;
 }

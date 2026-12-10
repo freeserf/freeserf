@@ -28,8 +28,11 @@
 #include <memory>
 #include <tuple>
 
+#include "src/intro-player.h"
+
 class Buffer;
 typedef std::shared_ptr<Buffer> PBuffer;
+
 class DataSourceMixed;
 
 class Data {
@@ -131,6 +134,8 @@ class Data {
 
   typedef std::tuple<PSprite, PSprite> MaskImage;
 
+  typedef std::shared_ptr<IntroPlayer> PIntro;
+
   class Source {
    public:
     virtual std::string get_name() const = 0;
@@ -159,6 +164,8 @@ class Data {
     virtual PBuffer get_sound(size_t index) = 0;
     virtual MusicFormat get_music_format() = 0;
     virtual PBuffer get_music(size_t index) = 0;
+    // Each request creates an independent playback session, or returns null.
+    virtual PIntro get_intro() { return nullptr; }
 
     virtual bool check_file(const std::string &path) = 0;
   };

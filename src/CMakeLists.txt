@@ -128,7 +128,9 @@ target_check_style(platform)
 
 # Data library
 
-set(DATA_SOURCES data.cc
+set(DATA_SOURCES intro-amiga.cc
+                 intro-dos.cc
+                 data.cc
                  data-source-mixed.cc
                  data-source-dos.cc
                  data-source-amiga.cc
@@ -140,7 +142,10 @@ set(DATA_SOURCES data.cc
                  pcm2wav.cc
                  data-source.cc)
 
-set(DATA_HEADERS data.h
+set(DATA_HEADERS intro-player.h
+                 intro-amiga.h
+                 intro-dos.h
+                 data.h
                  data-source-mixed.h
                  data-source-dos.h
                  data-source-amiga.h
@@ -204,6 +209,7 @@ set(OTHER_SOURCES pathfinder.cc
                   gui.cc
                   popup.cc
                   game-init.cc
+                  intro.cc
                   notification.cc
                   panel.cc
                   version.cc
@@ -212,6 +218,7 @@ set(OTHER_SOURCES pathfinder.cc
                   command_line.cc)
 
 set(OTHER_HEADERS pathfinder.h
+                  intro.h
                   advanced-box.h
                   box-frame.h
                   settings.h

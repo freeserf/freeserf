@@ -115,6 +115,7 @@ class DataSourceDOS : public DataSourceLegacy {
   virtual PBuffer get_sound(size_t index);
   virtual Data::MusicFormat get_music_format() { return Data::MusicFormatMidi; }
   virtual PBuffer get_music(size_t index);
+  virtual Data::PIntro get_intro();
 
  protected:
   PBuffer get_object(size_t index);

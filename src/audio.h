@@ -27,6 +27,7 @@
 #include <memory>
 #include <string>
 
+#include "src/buffer.h"
 #include "src/debug.h"
 #include "src/random.h"
 
@@ -112,9 +113,10 @@ class Audio {
 
     virtual void play() = 0;
     /* Play on a channel replacing what plays there, at a volume (0..1)
-       and a frequency ratio. */
+       and a frequency ratio, repeated loops times more (-1: forever). */
     virtual void play_on_channel(int /*channel*/, float /*volume*/,
-                                 float /*ratio*/) { play(); }
+                                 float /*ratio*/, int /*loops*/ = 0) {
+      play(); }
   };
   typedef std::shared_ptr<Track> PTrack;
 
@@ -136,11 +138,15 @@ class Audio {
     /* Forget the loaded tracks (the data source changed). */
     virtual void clear_cache() { track_cache.clear(); }
     virtual PVolumeController get_volume_controller() = 0;
+    /* A track of data not in the game data (WAV for the sounds, MIDI or
+       MOD for the music), not cached. */
+    virtual PTrack load_track(PBuffer /*data*/) { return nullptr; }
+    /* Stop what plays. */
+    virtual void stop() = 0;
 
    protected:
     PTrack get_track(int track_id);
     virtual PTrack create_track(int track_id) = 0;
-    virtual void stop() = 0;
   };
   typedef std::shared_ptr<Player> PPlayer;
 

@@ -11,8 +11,11 @@ Play
 ------
 Copy the data file(s) from the original game to the same directory as freeserf. Alternatively you can put the data file in `~/.local/share/freeserf`. You may use data file(s) from DOS or Amiga game version.
 
-* DOS data file is called `SPAE.PA`, `SPAD.PA`, `SPAF.PA` or `SPAU.PA`, depending on the language of the game.
-* Amiga files `gfxheader`, `gfxfast`, `gfxchip`, `gfxpics`, `sounds`, `music`.
+* DOS game data file - one of: `SPAE.PA`, `SPAD.PA`, `SPAF.PA` or `SPAU.PA`, depending on the language of the game.
+* Amiga game data files: `gfxheader`, `gfxfast`, `gfxchip`, `gfxpics`, `sounds`, `music`.
+
+* DOS intro data files: `BLOCK1.PA`, `BLOCK2.PA`, `COOKIE.PA`, `0.PAL`, `1.PAL`, `2.PAL`, `3.PAL`, `4.PAL`, `5.PAL`, `7.PAL`. `6.PAL`, `SOUNDS.PA`,  `ADLINTRO.XMI` ,  `MPUINTRO.XMI`. 
+- Amiga intro files: `SD00`, `US00`, `US02`, `PIC0`, `PIB1`, `PIC2`, `GA00`, `GA01`, `GA02`, `GAB2`, `GAC2`, `SMP0`, `SMP2`, `SML2`, `MUSI`,  `US03`, `US04`, `US06`, `PIC3`, `PIC4`, `PIC6`, `PIB5`, `GA03`, `GA04`, `KPIC`, `KMSK`, `SMP3`, `SMP4`, `SMP5`.
 
 Keyboard gameplay controls:
 
