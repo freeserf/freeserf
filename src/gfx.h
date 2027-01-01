@@ -23,7 +23,7 @@
 #define SRC_GFX_H_
 
 #include <cstdint>
-#include <map>
+#include <unordered_map>
 #include <string>
 #include <memory>
 
@@ -92,7 +92,7 @@ class Image {
   Video *video;
   Video::Image *video_image;
 
-  typedef std::map<uint64_t, Image*> ImageCache;
+  typedef std::unordered_map<uint64_t, Image*> ImageCache;
   static ImageCache image_cache;
 
  public:
@@ -125,6 +125,8 @@ class Frame {
   bool owner;
   Data::PSource data_source;
 
+  Image *get_image(Data::Resource res, unsigned int index, const Color &color);
+
  public:
   Frame(Video *video, unsigned int width, unsigned int height);
   Frame(Video *video, Video::Frame *video_frame);
@@ -141,7 +143,8 @@ class Frame {
   void draw_sprite_relatively(int x, int y, Data::Resource res,
                               unsigned int index,
                               Data::Resource relative_to_res,
-                              unsigned int relative_to_index);
+                              unsigned int relative_to_index,
+                              const Color &relative_to_color);
   void draw_masked_sprite(int x, int y, Data::Resource mask_res,
                           unsigned int mask_index, Data::Resource res,
                           unsigned int index);

@@ -673,7 +673,7 @@ Viewport::draw_serf(int lx, int ly, const Color &color, int head, int body) {
 
   if (head >= 0) {
     frame->draw_sprite_relatively(lx, ly, Data::AssetSerfHead, head,
-                                  Data::AssetSerfTorso, body);
+                                  Data::AssetSerfTorso, body, color);
   }
 }
 
