@@ -78,6 +78,11 @@ VideoSDL::VideoSDL() {
   if (renderer == NULL) {
     throw ExceptionSDL("Unable to create SDL renderer");
   }
+#ifdef __EMSCRIPTEN__
+  /* Without this SDL runs the main loop by a timer, not by the animation
+     frames of the browser. */
+  SDL_SetRenderVSync(renderer, 1);
+#endif
 
   /* Determine optimal pixel format for current window */
   const SDL_PixelFormat *formats = static_cast<const SDL_PixelFormat *>(
