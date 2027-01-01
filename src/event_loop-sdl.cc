@@ -22,10 +22,14 @@
 #include "src/event_loop-sdl.h"
 
 #include <SDL3/SDL.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 
 #include "src/log.h"
 #include "src/gfx.h"
@@ -55,6 +59,8 @@ EventLoopSDL::EventLoopSDL()
   , drag_button(0)
   , drag_x(0)
   , drag_y(0)
+  , drag_last_x(0)
+  , drag_last_y(0)
   , drag_started(false)
   , suppress_clicks_until_release(false)
   , buttons_down(0)
@@ -62,7 +68,8 @@ EventLoopSDL::EventLoopSDL()
   , special_click_mode(SpecialClickMode::CombinedButtons)
   , last_click_x(0)
   , last_click_y(0)
-  , screen(nullptr) {
+  , screen(nullptr)
+  , next_step(0) {
   for (unsigned int &click : last_click) click = 0;
   SDL_InitSubSystem(SDL_INIT_EVENTS);
 }
@@ -91,7 +98,10 @@ EventLoopSDL::quit() {
 
 void
 EventLoopSDL::deferred_call(DeferredCall call, void *data) {
-  deferred_calls.push_back(call);
+  {
+    std::lock_guard<std::mutex> lock(deferred_calls_mutex);
+    deferred_calls.push_back(call);
+  }
 
   SDL_Event event;
   SDL_zero(event);
@@ -205,6 +215,8 @@ EventLoopSDL::handle_sdl_event(const SDL_Event &event) {
         drag_button = event.button.button;
         drag_x = static_cast<int>(event.button.x);
         drag_y = static_cast<int>(event.button.y);
+        drag_last_x = drag_x;
+        drag_last_y = drag_y;
         drag_started = false;
       }
       break;
@@ -217,8 +229,8 @@ EventLoopSDL::handle_sdl_event(const SDL_Event &event) {
         break;
       }
 
-      int dx = mx - drag_x;
-      int dy = my - drag_y;
+      int dx = mx - drag_last_x;
+      int dy = my - drag_last_y;
       if (!drag_started) {
         if (std::abs(dx) < MOUSE_DRAG_SENSITIVITY &&
             std::abs(dy) < MOUSE_DRAG_SENSITIVITY) {
@@ -239,9 +251,15 @@ EventLoopSDL::handle_sdl_event(const SDL_Event &event) {
                                zoom_factor * screen_factor_y);
       notify_drag(x, y, dx, dy, (Event::Button)drag_button);
 
+#ifdef __EMSCRIPTEN__
+      /* A web page can not move the mouse. */
+      drag_last_x = mx;
+      drag_last_y = my;
+#else
       SDL_WarpMouseInWindow(SDL_GetWindowFromID(event.motion.windowID),
                             static_cast<float>(drag_x),
                             static_cast<float>(drag_y));
+#endif
       break;
     }
     case SDL_EVENT_MOUSE_WHEEL: {
@@ -369,9 +387,13 @@ EventLoopSDL::handle_sdl_event(const SDL_Event &event) {
         case EventUserTypeQuit:
           return false;
         case EventUserTypeCall: {
-          while (!deferred_calls.empty()) {
-            deferred_calls.front()(nullptr);
-            deferred_calls.pop_front();
+          DeferredCalls calls;
+          {
+            std::lock_guard<std::mutex> lock(deferred_calls_mutex);
+            calls.swap(deferred_calls);
+          }
+          for (DeferredCall &call : calls) {
+            call(nullptr);
           }
           break;
         }
@@ -390,55 +412,82 @@ EventLoopSDL::handle_sdl_event(const SDL_Event &event) {
    the vertical blank. The steps follow the clock: when a frame took too
    long, the missed steps are made up before the next drawing, up to
    kMaxCatchUpSteps; beyond that the game slows down instead of freezing
-   the screen. Between the steps the loop waits for events. */
+   the screen. Between the steps the loop waits for events; in the browser
+   it returns instead and is called again for the next animation frame. */
 void
-EventLoopSDL::run() {
+EventLoopSDL::run(std::function<void()> on_end) {
+  loop_end = std::move(on_end);
+  Graphics::get_instance().get_screen_factor(&screen_factor_x,
+                                             &screen_factor_y);
+  next_step = SDL_GetTicks() + TICK_LENGTH;
+
+#ifdef __EMSCRIPTEN__
+  /* Not simulate_infinite_loop: it leaves main() with an exception. */
+  emscripten_set_main_loop_arg([](void *arg) {
+    EventLoopSDL *loop = reinterpret_cast<EventLoopSDL*>(arg);
+    if (!loop->iterate(0)) {
+      emscripten_cancel_main_loop();
+      loop->finish();
+    }
+  }, this, 0, false);
+#else
+  Uint64 now = 0;
+  do {
+    now = SDL_GetTicks();
+  } while (iterate((now < next_step) ? static_cast<int>(next_step - now) : 0));
+  finish();
+#endif
+}
+
+/* Handle the events, waiting for the first one up to timeout ms, and when
+   it is time, advance and draw the game; false when the loop has to end. */
+bool
+EventLoopSDL::iterate(int timeout) {
   static const int kMaxCatchUpSteps = 5;
 
-  Graphics &gfx = Graphics::get_instance();
-  gfx.get_screen_factor(&screen_factor_x, &screen_factor_y);
-
-  Uint64 next_step = SDL_GetTicks() + TICK_LENGTH;
-  bool running = true;
-  while (running) {
-    Uint64 now = SDL_GetTicks();
-    Sint32 timeout = (now < next_step) ? static_cast<Sint32>(next_step - now)
-                                       : 0;
-    SDL_Event event;
-    bool have_event = SDL_WaitEventTimeout(&event, timeout);
-    while (have_event && running) {
-      running = handle_sdl_event(event);
-      have_event = SDL_PollEvent(&event);
+  SDL_Event event;
+  bool have_event = (timeout > 0) ? SDL_WaitEventTimeout(&event, timeout)
+                                  : SDL_PollEvent(&event);
+  while (have_event) {
+    if (!handle_sdl_event(event)) {
+      return false;
     }
-    if (!running) {
-      break;
-    }
-
-    now = SDL_GetTicks();
-    if (now < next_step) {
-      continue;
-    }
-
-    int steps = 0;
-    while (now >= next_step && steps < kMaxCatchUpSteps) {
-      notify_update();
-      next_step += TICK_LENGTH;
-      steps++;
-    }
-    if (now >= next_step) {
-      next_step = now + TICK_LENGTH;
-    }
-
-    if (screen == nullptr) {
-      screen = gfx.get_screen_frame();
-    }
-    notify_draw(screen);
-    gfx.swap_buffers();
+    have_event = SDL_PollEvent(&event);
   }
 
+  Uint64 now = SDL_GetTicks();
+  if (now < next_step) {
+    return true;
+  }
+
+  int steps = 0;
+  while (now >= next_step && steps < kMaxCatchUpSteps) {
+    notify_update();
+    next_step += TICK_LENGTH;
+    steps++;
+  }
+  if (now >= next_step) {
+    next_step = now + TICK_LENGTH;
+  }
+
+  Graphics &gfx = Graphics::get_instance();
+  if (screen == nullptr) {
+    screen = gfx.get_screen_frame();
+  }
+  notify_draw(screen);
+  gfx.swap_buffers();
+  return true;
+}
+
+void
+EventLoopSDL::finish() {
   if (screen != nullptr) {
     delete screen;
     screen = nullptr;
+  }
+  if (loop_end) {
+    loop_end();
+    loop_end = nullptr;
   }
 }
 

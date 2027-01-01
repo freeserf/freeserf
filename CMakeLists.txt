@@ -15,6 +15,15 @@ message(STATUS "FREESERF_VERSION = ${FREESERF_VERSION}")
 
 set(CMAKE_CXX_STANDARD 11)
 
+get_property(MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+if(EMSCRIPTEN)
+  include(Web)
+endif()
+
 include_directories(${INCLUDE_DIRECTORIES} ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 
 set(VCS_TAG "${FREESERF_VERSION}")
@@ -30,7 +39,11 @@ enable_check_style()
 
 add_subdirectory(src)
 
-option(ENABLE_TESTS "Enable compilation of tests" ON)
+if(EMSCRIPTEN)
+  option(ENABLE_TESTS "Enable compilation of tests" OFF)
+else()
+  option(ENABLE_TESTS "Enable compilation of tests" ON)
+endif()
 if(ENABLE_TESTS)
   enable_testing()
   add_subdirectory(tests)

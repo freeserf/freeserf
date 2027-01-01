@@ -24,7 +24,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <functional>
 #include <list>
+#include <mutex>
 
 #include "src/event_loop.h"
 
@@ -36,7 +38,10 @@ class EventLoopSDL : public EventLoop {
   } EventUserType;
 
  protected:
-  std::list<DeferredCall> deferred_calls;
+  /* Also filled by the audio thread. */
+  typedef std::list<DeferredCall> DeferredCalls;
+  DeferredCalls deferred_calls;
+  std::mutex deferred_calls_mutex;
   float zoom_factor;   // Zoom of the whole screen (panel and boxes)
   float zoom_level;    // Zoom of the map view, 1 = none
   float screen_factor_x;
@@ -46,6 +51,8 @@ class EventLoopSDL : public EventLoop {
   int drag_button;
   int drag_x;
   int drag_y;
+  int drag_last_x;  // Position of the last drag step
+  int drag_last_y;
   bool drag_started;
   bool suppress_clicks_until_release;
   Uint32 buttons_down;
@@ -56,12 +63,14 @@ class EventLoopSDL : public EventLoop {
   int last_click_y;
 
   Frame *screen;
+  Uint64 next_step;  // Time of the next step of the game
+  std::function<void()> loop_end;
 
  public:
   EventLoopSDL();
 
   virtual void quit();
-  virtual void run();
+  virtual void run(std::function<void()> on_end);
   virtual void deferred_call(DeferredCall call, void *data);
   virtual unsigned int get_ticks();
   virtual void set_special_click_mode(SpecialClickMode mode);
@@ -70,6 +79,8 @@ class EventLoopSDL : public EventLoop {
  protected:
   void zoom(float delta);
   void apply_zoom();
+  bool iterate(int timeout);
+  void finish();
   bool handle_sdl_event(const SDL_Event &event);
 };
 

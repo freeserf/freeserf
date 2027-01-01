@@ -23,8 +23,14 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+#include <cstdlib>
 
 #include <list>
+#include <memory>
 #include <string>
 #include <iostream>
 
@@ -39,8 +45,26 @@
 #include "src/command_line.h"
 #include "src/translation.h"
 
+#ifdef __EMSCRIPTEN__
+/* The browser may close a hidden page without notice, and it draws no
+   more frames then: the event can not wait for the event loop. */
+static bool SDLCALL
+store_settings_when_hidden(void *interface, SDL_Event *event) {
+  if (event->type == SDL_EVENT_WINDOW_HIDDEN ||
+      event->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+    reinterpret_cast<Interface*>(interface)->store_settings();
+  }
+  return true;
+}
+#endif
+
 int
 main(int argc, char *argv[]) {
+#ifdef __EMSCRIPTEN__
+  /* The saved games go to the persistent storage (see cmake/Web.cmake). */
+  setenv("XDG_DATA_HOME", FREESERF_WEB_STORAGE, 1);
+#endif
+
   std::list<std::string> data_dirs;
   std::string save_file;
 
@@ -138,36 +162,52 @@ main(int argc, char *argv[]) {
   }
 
   /* Initialize interface */
-  Interface interface;
+  std::shared_ptr<Interface> interface = std::make_shared<Interface>();
   if ((screen_width == 0) || (screen_height == 0)) {
     gfx.get_resolution(&screen_width, &screen_height);
   }
-  interface.set_size(screen_width, screen_height);
-  interface.set_displayed(true);
+  interface->set_size(screen_width, screen_height);
+  interface->set_displayed(true);
 
   /* Settings of the last run; -f asks for fullscreen in any case. */
-  interface.apply_settings();
-  if (fullscreen || settings.get("options", "fullscreen", false)) {
+  interface->apply_settings();
+#ifndef __EMSCRIPTEN__  // A web page needs a click or key for fullscreen.
+  fullscreen = fullscreen || settings.get("options", "fullscreen", false);
+#endif
+  if (fullscreen) {
     gfx.set_fullscreen(true);
   }
 
   if (save_file.empty()) {
-    interface.open_game_init();
+    interface->open_game_init();
   }
 
   /* Init game loop */
   EventLoop &event_loop = EventLoop::get_instance();
-  event_loop.add_handler(&interface);
+  event_loop.add_handler(interface.get());
 
-  /* Start game loop */
-  event_loop.run();
+#ifdef __EMSCRIPTEN__
+  SDL_AddEventWatch(store_settings_when_hidden, interface.get());
+#endif
 
-  event_loop.del_handler(&interface);
+  /* Start game loop. The interface lives until its end: in the browser
+     that is after the return of this function. */
+  event_loop.run([interface, &event_loop]() {
+    event_loop.del_handler(interface.get());
 
-  /* Options changed by keys (music, sound, fullscreen) too. */
-  interface.store_settings();
+    /* Options changed by keys (music, sound, fullscreen) too. */
+    interface->store_settings();
 
-  Log::Info["main"] << "Cleaning up...";
+#ifdef __EMSCRIPTEN__
+    SDL_RemoveEventWatch(store_settings_when_hidden, interface.get());
+    EM_ASM({
+      FS.syncfs(false, function() {
+        if (Module['onGameEnd']) Module['onGameEnd']();
+      });
+    });
+#endif
+    Log::Info["main"] << "Cleaning up...";
+  });
 
   return EXIT_SUCCESS;
 }

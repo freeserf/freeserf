@@ -64,7 +64,11 @@ VideoSDL::VideoSDL() {
                      << " (driver: " << SDL_GetCurrentVideoDriver() << ")";
 
   /* Create window and renderer */
-  window = SDL_CreateWindow("freeserf", 800, 600, SDL_WINDOW_RESIZABLE);
+  SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE;
+#ifdef __EMSCRIPTEN__
+  window_flags |= SDL_WINDOW_FILL_DOCUMENT;
+#endif
+  window = SDL_CreateWindow("freeserf", 800, 600, window_flags);
   if (window == NULL) {
     throw ExceptionSDL("Unable to create SDL window");
   }

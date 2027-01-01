@@ -107,7 +107,9 @@ class EventLoop {
   static EventLoop &get_instance();
   virtual ~EventLoop() {}
 
-  virtual void run() = 0;
+  /* Run until quit(), then call on_end. In the browser run() returns at
+     once and the loop goes on after the return of main(). */
+  virtual void run(std::function<void()> on_end) = 0;
   virtual void quit() = 0;
   virtual void deferred_call(DeferredCall call, void *data) = 0;
   /* Milliseconds since the start. */
