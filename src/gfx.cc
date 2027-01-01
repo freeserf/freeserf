@@ -184,16 +184,10 @@ Graphics::get_instance() {
   return graphics;
 }
 
-/* Draw the opaque sprite with data file index of
-   sprite at x, y in dest frame. */
-void
-Frame::draw_sprite(int x, int y, Data::Resource res, unsigned int index) {
-  draw_sprite(x, y, res, index, false, Color::transparent, 1.f);
-}
-
-void
-Frame::draw_sprite(int x, int y, Data::Resource res, unsigned int index,
-                   bool use_off, const Color &color, float progress) {
+/* The image of a sprite from the cache, decoded at the first use; null
+   when the data has no such sprite. */
+Image *
+Frame::get_image(Data::Resource res, unsigned int index, const Color &color) {
   Data::Sprite::Color pc = {color.get_blue(),
                             color.get_green(),
                             color.get_red(),
@@ -205,11 +199,28 @@ Frame::draw_sprite(int x, int y, Data::Resource res, unsigned int index,
     if (!s) {
       Log::Warn["graphics"] << "Failed to decode sprite #"
                             << Data::get_resource_name(res) << ":" << index;
-      return;
+      return nullptr;
     }
 
     image = new Image(video, s);
     Image::cache_image(id, image);
+  }
+  return image;
+}
+
+/* Draw the opaque sprite with data file index of
+   sprite at x, y in dest frame. */
+void
+Frame::draw_sprite(int x, int y, Data::Resource res, unsigned int index) {
+  draw_sprite(x, y, res, index, false, Color::transparent, 1.f);
+}
+
+void
+Frame::draw_sprite(int x, int y, Data::Resource res, unsigned int index,
+                   bool use_off, const Color &color, float progress) {
+  Image *image = get_image(res, index, color);
+  if (image == nullptr) {
+    return;
   }
 
   if (use_off) {
@@ -244,17 +255,16 @@ void
 Frame::draw_sprite_relatively(int x, int y, Data::Resource res,
                               unsigned int index,
                               Data::Resource relative_to_res,
-                              unsigned int relative_to_index) {
-  Data::PSprite s = data_source->get_sprite(relative_to_res, relative_to_index,
-                                            {0, 0, 0, 0});
-  if (s == nullptr) {
-    Log::Warn["graphics"] << "Failed to decode sprite #"
-                          << Data::get_resource_name(res) << ":" << index;
+                              unsigned int relative_to_index,
+                              const Color &relative_to_color) {
+  const Image *image = get_image(relative_to_res, relative_to_index,
+                                 relative_to_color);
+  if (image == nullptr) {
     return;
   }
 
-  x += s->get_delta_x();
-  y += s->get_delta_y();
+  x += image->get_delta_x();
+  y += image->get_delta_y();
 
   draw_sprite(x, y, res, index, true, Color::transparent, 1.f);
 }

@@ -50,6 +50,29 @@ data, and `SDL_SOUNDFONTS` selects any other `.sf2` file. See the SDL3_mixer
 documentation for more information.
 
 
+Web build
+---------
+Install the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html),
+copy the data files of the original game to `res/` (or set
+`-DFREESERF_WEB_DATA_DIR=PATH`), then:
+
+```
+source /path/to/emsdk/emsdk_env.sh
+emcmake cmake -S . -B build-web
+cmake --build build-web --parallel
+python3 -m http.server -d build-web
+```
+
+The page consists of `index.html`, `index.js`, `index.wasm` and `index.data`.
+The last one contains the data files of the original game.
+
+SDL3 and SDL3_mixer are built together with the game, from `vendor/SDL` and
+`vendor/SDL_mixer` if they exist, else they are downloaded. Saved games and
+settings are kept in the IndexedDB of the browser. The web build is in English
+with the font of the game data; `-DENABLE_SDL3_TTF=ON -DENABLE_TRANSLATIONS=ON`
+adds the translations.
+
+
 Save games
 ----------
 To load a save game file:

@@ -40,3 +40,6 @@ xcuserdata
 *.unsuccessfulbuild
 *.VC.db
 *.VC.VC.opendb
+
+# web build
+/build-web/

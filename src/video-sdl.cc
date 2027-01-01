@@ -64,7 +64,11 @@ VideoSDL::VideoSDL() {
                      << " (driver: " << SDL_GetCurrentVideoDriver() << ")";
 
   /* Create window and renderer */
-  window = SDL_CreateWindow("freeserf", 800, 600, SDL_WINDOW_RESIZABLE);
+  SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE;
+#ifdef __EMSCRIPTEN__
+  window_flags |= SDL_WINDOW_FILL_DOCUMENT;
+#endif
+  window = SDL_CreateWindow("freeserf", 800, 600, window_flags);
   if (window == NULL) {
     throw ExceptionSDL("Unable to create SDL window");
   }
@@ -74,6 +78,11 @@ VideoSDL::VideoSDL() {
   if (renderer == NULL) {
     throw ExceptionSDL("Unable to create SDL renderer");
   }
+#ifdef __EMSCRIPTEN__
+  /* Without this SDL runs the main loop by a timer, not by the animation
+     frames of the browser. */
+  SDL_SetRenderVSync(renderer, 1);
+#endif
 
   /* Determine optimal pixel format for current window */
   const SDL_PixelFormat *formats = static_cast<const SDL_PixelFormat *>(

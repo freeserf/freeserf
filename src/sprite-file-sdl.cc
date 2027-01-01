@@ -21,7 +21,10 @@
 
 #include "src/sprite-file.h"
 
+#include <SDL3/SDL.h>
+#if !SDL_VERSION_ATLEAST(3, 4, 0)
 #include <SDL3_image/SDL_image.h>
+#endif
 
 #include <string>
 
@@ -45,7 +48,11 @@ SpriteFile::load_resource(const std::string &name) {
 
 bool
 SpriteFile::load(const std::string &path) {
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+  SDL_Surface *image = SDL_LoadSurface(path.c_str());
+#else
   SDL_Surface *image = IMG_Load(path.c_str());
+#endif
   if (image == nullptr) {
     return false;
   }

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<title>Freeserf</title>
+	<meta charset="utf-8">
+	<meta name="description" content="The Settlers clone Freeserf for the web">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+	<link rel="icon" href="data:,">
+	<style>
+	a {
+		color: #867ae0;
+		text-decoration: none;
+	}
+	a:hover {
+		text-decoration: underline;
+	}
+	body {
+		color: #ccc;
+		font-family: Monospace;
+		font-size: 16px;
+		background-color: black;
+		margin: 0;
+		overflow: hidden;
+	}
+	canvas {
+		display: block;
+		outline: none;
+	}
+	@keyframes page-loader {
+		0% { transform: rotate(0deg); }
+		100% { transform: rotate(360deg); }
+	}
+	.info-overlay {
+		text-align: center;
+		position: absolute;
+		inset: 0;
+		margin: auto;
+		width: 240px;
+		height: 200px;
+	}
+	[hidden] {
+		display: none !important;
+	}
+	#spinner {
+		border-radius: 50%;
+		width: 48px;
+		height: 48px;
+		position: absolute;
+		inset: 0;
+		margin: auto;
+		border: 2px solid #222;
+		border-left-color: #867ae0;
+		animation: page-loader 1.1s infinite linear;
+	}
+	</style>
+</head>
+<body>
+	<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+	<div class="info-overlay" id="loading" hidden>
+		<div id="spinner"></div>
+		<div id="status">Downloading...</div>
+		<progress value="0" max="100" id="progress" hidden></progress>
+	</div>
+	<div class="info-overlay" id="start">
+		<a href="#" id="load">Click here to load</a><br>
+		~3mb
+	</div>
+	<script>
+		const element = (id) => document.getElementById(id);
+
+		var Module = {
+			canvas: element('canvas'),
+			print: (text) => console.log(text),
+			printErr: (text) => console.warn(text),
+			// "Downloading data... (123/456)", empty when everything is loaded
+			setStatus: (text) => {
+				const progress = text.match(/([^(]+)\((\d+(?:\.\d+)?)\/(\d+)\)/);
+				element('progress').hidden = !progress;
+				if (progress) {
+					text = progress[1];
+					element('progress').value = progress[2];
+					element('progress').max = progress[3];
+				}
+				element('status').textContent = text;
+				element('loading').hidden = !text;
+			},
+			onAbort: () => showError(),
+			// After "quit" in the game: back to the start page
+			onGameEnd: () => location.reload()
+		};
+
+		// The running game covers the page, so take its canvas away.
+		const showError = () => {
+			Module.setStatus = () => {};
+			element('canvas').hidden = true;
+			for (const node of document.body.children) {
+				node.style.removeProperty('display');
+			}
+			element('loading').hidden = false;
+			element('spinner').hidden = true;
+			element('progress').hidden = true;
+			element('status').textContent = 'Something went wrong, see the JavaScript console';
+		};
+		window.addEventListener('error', showError);
+		window.addEventListener('unhandledrejection', showError);
+
+		// The click also allows the page to play sound.
+		element('load').addEventListener('click', (ev) => {
+			ev.preventDefault();
+			element('start').hidden = true;
+			Module.setStatus('Downloading...');
+			const script = document.createElement('script');
+			script.src = 'index.js';
+			script.onerror = showError;
+			document.head.appendChild(script);
+		});
+	</script>
+</body>
+</html>
