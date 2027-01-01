@@ -10,8 +10,9 @@ set(FREESERF_WEB_STORAGE "/storage")
 add_compile_options(-fwasm-exceptions)
 add_link_options(-fwasm-exceptions)
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-  add_compile_options(-flto)
-  add_link_options(-flto)
+  # As fast as -O3 here, with a smaller download.
+  add_compile_options(-flto -Os)
+  add_link_options(-flto -Os)
 endif()
 
 function(target_web_page TARGET)

@@ -72,3 +72,25 @@ set(SDLMIXER_INSTALL OFF)
 bundled_library(sdl3_mixer SDL_mixer
   https://github.com/libsdl-org/SDL_mixer/archive/refs/tags/release-3.2.4.tar.gz
   f2ea848ccdf2f394cd4973ee0f6c482e04511044695cccfd46bab6dcd7f780aa)
+
+# SDL3_ttf, off by default on the web (see ENABLE_SDL3_TTF).
+if(ENABLE_SDL3_TTF)
+  if(EMSCRIPTEN)
+    # FreeType is a port of Emscripten.
+    add_compile_options(-sUSE_FREETYPE=1)
+    add_link_options(-sUSE_FREETYPE=1)
+    add_library(Freetype::Freetype INTERFACE IMPORTED GLOBAL)
+    set(CMAKE_FIND_PACKAGE_PREFER_CONFIG ON)
+    set(Freetype_DIR "${CMAKE_CURRENT_BINARY_DIR}/freetype-config")
+    file(WRITE "${Freetype_DIR}/freetype-config.cmake"
+         "set(Freetype_FOUND TRUE)\n")
+  endif()
+  set(SDLTTF_VENDORED OFF)
+  set(SDLTTF_HARFBUZZ OFF)
+  set(SDLTTF_PLUTOSVG OFF)
+  set(SDLTTF_SAMPLES OFF)
+  set(SDLTTF_INSTALL OFF)
+  bundled_library(sdl3_ttf SDL_ttf
+    https://github.com/libsdl-org/SDL_ttf/archive/refs/tags/release-3.2.2.tar.gz
+    ff6b81d3dc39d843cc3ead6dedd68043a79513d266792ea89445547ef4e9b073)
+endif()
