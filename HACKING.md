@@ -25,7 +25,7 @@ Dependencies
 
 * [SDL3](https://github.com/libsdl-org/SDL/releases) (Development Libraries)
 * [SDL3_mixer](https://github.com/libsdl-org/SDL_mixer/releases) 3.x (Optional; for audio playback) (Development Libraries)
-* [SDL3_image](https://github.com/libsdl-org/SDL_image/releases) (Optional; for custom resources) (Development Libraries)
+* [SDL3_image](https://github.com/libsdl-org/SDL_image/releases) (Optional; for custom resources, only needed before SDL 3.4) (Development Libraries)
 
 Coding style
 ------------
